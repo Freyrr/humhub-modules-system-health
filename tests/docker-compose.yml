@@ -1,0 +1,41 @@
+# Development environment: a real HumHub instance with this module mounted,
+# used to try the module by hand and to take the screenshots of the
+# marketplace.
+#
+# Usage, from the module root:
+#   bash tests/bin/dev-setup.sh          # install HumHub and enable the module
+#
+# Uses the official HumHub image. The module directory is mounted read-only
+# in /data/modules-custom, which the image loads modules from. The project
+# name keeps the volumes apart from other module environments in a folder
+# also called "tests".
+name: system-health-dev
+services:
+  db:
+    image: mariadb:11
+    ports: ["3310:3306"]
+    environment:
+      MYSQL_ROOT_PASSWORD: humhub
+      MYSQL_DATABASE: humhub
+      MYSQL_USER: humhub
+      MYSQL_PASSWORD: humhub
+    volumes:
+      - db-data:/var/lib/mysql
+
+  humhub:
+    image: humhub/humhub:1.19.5
+    depends_on: [db]
+    environment:
+      # Plain HTTP on port 80 (no automatic HTTPS) for local testing.
+      SERVER_NAME: ":80"
+      HUMHUB_CONFIG__COMPONENTS__DB__DSN: "mysql:host=db;dbname=humhub"
+      HUMHUB_CONFIG__COMPONENTS__DB__USERNAME: humhub
+      HUMHUB_CONFIG__COMPONENTS__DB__PASSWORD: humhub
+    volumes:
+      - humhub-data:/data
+      - ../:/data/modules-custom/system-health:ro
+    ports: ["8083:80"]
+
+volumes:
+  db-data:
+  humhub-data:

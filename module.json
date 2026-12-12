@@ -1,0 +1,37 @@
+{
+    "id": "system-health",
+    "version": "1.0.0",
+    "name": "System Health — monitoring & alerts",
+    "description": "Is your community healthy, right now — and was it healthy last night while nobody watched? System Health watches the operations of your HumHub instance: the cron jobs and the queue (depth, stuck jobs, workers consuming), the errors in the application log, the growth of the database and of the uploaded files, the sessions, the version of HumHub against the latest one. Measurements are recorded over time, so you see the trends — the disk filling up in three months is visible today. When something breaks, the administrators get a notification once, and another when it recovers; the state of every check with its history is on one page in the administration. A status endpoint answers 200 or 503 to an external monitor, so the watcher is watched too. The console of HumHub tells you how things are when you look; System Health watches them when you don't.",
+    "humhub": {
+        "minVersion": "1.19"
+    },
+    "keywords": [
+        "monitoring",
+        "health",
+        "alerts",
+        "cron",
+        "queue",
+        "errors",
+        "storage",
+        "database",
+        "operations",
+        "administration",
+        "uptime",
+        "notifications"
+    ],
+    "screenshots": [
+        "resources/screenshots/checks.png",
+        "resources/screenshots/charts-30d.png",
+        "resources/screenshots/settings.png"
+    ],
+    "homepage": "https://github.com/Freyrr/humhub-modules-system-health",
+    "authors": [
+        {
+            "name": "Tommaso Ferrara",
+            "homepage": "https://github.com/Freyrr",
+            "role": "Developer"
+        }
+    ],
+    "licence": "AGPL-3.0-or-later"
+}

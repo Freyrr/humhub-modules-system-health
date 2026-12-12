@@ -1,0 +1,60 @@
+# Changelog
+
+## 1.0.0 (December 12, 2026)
+
+First version.
+
+- Database schema: `system_health_sample` for the measurements over time,
+  `system_health_check` for the state of every check — the columns of the
+  state machine of the alerts (failing since, consecutive failures, last
+  notification) are already in;
+- the state machine of the alerts (`Checks::updateState()` and the pure
+  `Checks::transition()`): flap threshold, "failing", "worse", reminder
+  after 24 hours, "recovered" once; "unknown" neither heals nor alerts;
+  column `notified_status` to remember what the administrators were told;
+- the measurements (`Sampler`): fast round — queue waiting, delayed,
+  reserved, stuck, age of the oldest due job, errors and warnings of the
+  log since the previous round (bookmark on `log.id`, survives the cleanup
+  of the core), valid and expired sessions; daily round — size of the
+  database and of its largest tables, `SUM(file.size)`, size of the
+  uploads per directory; purge after the retention. A measurement that
+  cannot be taken is absent, never 0;
+- the bookmark of the log (`lastErrorLogId`) moves only after the counts
+  of the round are stored: a failed insert delays the errors to the next
+  round instead of losing them;
+- the rounds wired to the cron (`Rounds`): the fast round on `cron/run`
+  only, every 15 minutes, the daily round on the daily event of the core;
+  non-blocking mutex, bookmark before the work, handlers that never let an
+  exception reach the cron;
+- events wired to the cron only: nothing runs in the web requests of the
+  users, by design;
+- the checks (`Checks::runFast()` / `runDaily()`): cron, daily cron,
+  queue depth, stuck jobs, queue consumed, errors per day, storage growth,
+  expired sessions, database size, HumHub version — each says "unknown"
+  and why when it cannot see;
+- the alerts: a mail sent immediately to the administrators, not through
+  the queue, and a notification of HumHub in its own category, with the
+  mail of the category off so nobody is mailed twice;
+- the administration page (behind "See admin information" of the core):
+  checks with live evaluation of the cron and stale marker, last alert of
+  each check, charts over 24 hours, 7 and 30 days drawn in SVG on the
+  server, test mail button; settings tab for who can manage modules;
+- the status endpoint `/system-health/status?token=…` for an external
+  monitor: 200 or 503, off by default, token stored as a SHA-256 hash and
+  shown once;
+- console: `system-health/status` (exit code 1 on error or stale),
+  `system-health/run`, `system-health/daily`;
+- the messages of the checks are translated for each reader: the state
+  keeps the source text and its parameters, so the page, the notification
+  and the mails speak the language of the administrator reading them, not
+  the one of the cron that evaluated them;
+- the charts join the points of the series measured once a day (database,
+  uploads) at 24 hours and 7 days, and mark an isolated point with a dot;
+- a size that does not grow is said so, not "grows by -40 %";
+- screenshots in English and Italian (`resources/screenshots`, `/it`),
+  taken by `tests/bin/take-screenshots.py` from the development instance;
+- translations: Italian, German;
+- tests: Codeception unit and functional suites, runnable in Docker on
+  MariaDB 11 or MySQL 8.4 (`DB_ENGINE=mysql`); the runner checks the
+  install before running and never reuses incomplete containers;
+- design and documentation: [DESIGN.md](DESIGN.md), [MANUAL.md](MANUAL.md).

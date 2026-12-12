@@ -1,0 +1,88 @@
+<?php
+
+/**
+ * @license AGPL-3.0-or-later
+ */
+
+namespace humhub\modules\systemHealth\commands;
+
+use humhub\modules\systemHealth\services\Checks;
+use humhub\modules\systemHealth\services\Rounds;
+use humhub\modules\systemHealth\services\Status;
+use Throwable;
+use yii\console\Controller;
+use yii\console\ExitCode;
+use yii\helpers\Console;
+
+/**
+ * Console commands of the module: yii system-health/...
+ */
+class HealthController extends Controller
+{
+    /**
+     * Prints the state of the checks, one per line — suitable for a quick
+     * look or a cron-based external watchdog.
+     *
+     * The cron checks are evaluated live, like on the page: a dead cron is
+     * reported even though the module itself has stopped running. Exit
+     * code 0 when nothing is in error or stale, 1 otherwise (and 2 when
+     * the state cannot be read at all).
+     */
+    public function actionStatus(): int
+    {
+        try {
+            $checks = Status::checks();
+        } catch (Throwable $e) {
+            $this->stderr('The state cannot be read: ' . $e->getMessage() . "\n", Console::FG_RED);
+            return 2;
+        }
+
+        $down = false;
+        foreach ($checks as $id => $check) {
+            $word = Status::word($check['status']);
+            $color = match ($check['status']) {
+                Checks::STATUS_OK => Console::FG_GREEN,
+                Checks::STATUS_WARNING => Console::FG_YELLOW,
+                Checks::STATUS_ERROR => Console::FG_RED,
+                default => Console::FG_GREY,
+            };
+            $this->stdout(str_pad($id, 18));
+            $this->stdout(str_pad($word, 9), $color);
+            if ($check['stale']) {
+                $this->stdout('stale ', Console::FG_RED);
+            }
+            $this->stdout($check['message'] . "\n");
+            $down = $down || $check['status'] === Checks::STATUS_ERROR || $check['stale'];
+        }
+
+        return $down ? ExitCode::UNSPECIFIED_ERROR : ExitCode::OK;
+    }
+
+    /**
+     * Runs a fast round now, whatever the interval: measurements, checks,
+     * alerts. For trying the module after the installation.
+     */
+    public function actionRun(): int
+    {
+        $this->module->settings->set('lastSampleAt', 0);
+        if (!Rounds::fast()) {
+            $this->stderr("Another round is running: try again in a minute.\n");
+            return ExitCode::TEMPFAIL;
+        }
+        $this->stdout("Round done.\n");
+        return $this->actionStatus();
+    }
+
+    /**
+     * Runs the daily round now: heavy measurements, daily checks, purge.
+     */
+    public function actionDaily(): int
+    {
+        if (!Rounds::daily()) {
+            $this->stderr("Another round is running: try again in a minute.\n");
+            return ExitCode::TEMPFAIL;
+        }
+        $this->stdout("Daily round done.\n");
+        return $this->actionStatus();
+    }
+}
