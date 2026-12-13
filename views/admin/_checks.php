@@ -50,10 +50,15 @@ $date = static fn(?string $value) => $value === null ? '' : $formatter->asDateti
                 <td>
                     <span class="badge <?= $badge($check['status']) ?>"><?= Html::encode(Checks::statusLabel($check['status'])) ?></span>
                     <?php if ($check['stale']): ?>
-                        <span class="badge text-bg-dark" title="<?= Html::encode(Yii::t('SystemHealthModule.base', 'The module has not evaluated this check for too long: the cron or the module itself is not running.')) ?>"><?= Yii::t('SystemHealthModule.base', 'stale') ?></span>
+                        <span class="badge text-bg-dark"><?= Yii::t('SystemHealthModule.base', 'stale') ?></span>
                     <?php endif; ?>
                 </td>
-                <td><?= Html::encode($check['message']) ?></td>
+                <td>
+                    <?= Html::encode($check['message']) ?>
+                    <?php if ($check['stale']): ?>
+                        <div class="small text-body-secondary"><?= Yii::t('SystemHealthModule.base', 'The module has not evaluated this check for too long: the cron or the module itself is not running.') ?></div>
+                    <?php endif; ?>
+                </td>
                 <td><?= Html::encode($date($check['since'])) ?></td>
                 <td>
                     <?= Html::encode($date($check['last_run_at'])) ?>
@@ -74,7 +79,7 @@ $date = static fn(?string $value) => $value === null ? '' : $formatter->asDateti
         <?php foreach (Series::rangeLabels() as $one => $label): ?>
             <?= Html::a(Html::encode($label), ['index', 'range' => $one], [
                 'class' => 'btn ' . ($one === $range ? 'btn-primary' : 'btn-light'),
-                'aria-pressed' => $one === $range ? 'true' : 'false',
+                'aria-current' => $one === $range ? 'true' : null,
             ]) ?>
         <?php endforeach; ?>
     </div>

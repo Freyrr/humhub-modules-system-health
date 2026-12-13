@@ -8,7 +8,6 @@ namespace humhub\modules\systemHealth\services;
 
 use humhub\modules\systemHealth\models\Check;
 use humhub\modules\systemHealth\Module;
-use Throwable;
 use Yii;
 
 /**
@@ -40,17 +39,34 @@ class Status
     /**
      * The state of every check of the catalogue.
      *
+     * Throws when the stored states cannot be read: "no state yet" is the
+     * answer of a new installation, and a missing or damaged table that
+     * looked like one would let a running cron answer "ok" for everything.
+     * Each reader says so in its own way; the page falls back on live().
+     *
      * @return array<string, array{status: int, message: string, details: array, since: string|null, last_run_at: string|null, notified_at: string|null, live: bool, stale: bool}>
      */
     public static function checks(?int $now = null): array
     {
         $now ??= time();
-        $rows = [];
-        try {
-            $rows = Check::find()->indexBy('check_id')->all();
-        } catch (Throwable $e) {
-            Yii::error('Could not read the states: ' . $e->getMessage(), 'system-health');
-        }
+
+        return self::merge(Check::find()->indexBy('check_id')->all(), $now);
+    }
+
+    /**
+     * Only the checks evaluated live, for when the tables of the module
+     * cannot be read: same shape as checks(), without the history.
+     */
+    public static function live(?int $now = null): array
+    {
+        return array_filter(self::merge([], $now ?? time()), static fn(array $check): bool => $check['live']);
+    }
+
+    /**
+     * @param array<string, Check> $rows the stored states by check id
+     */
+    private static function merge(array $rows, int $now): array
+    {
         $live = Checks::evaluateLive($now);
 
         $result = [];
@@ -103,22 +119,33 @@ class Status
      * The summary for the endpoint and the console: the worst status, and
      * whether something is in error or stale ("down" for a monitor).
      *
+     * A cron whose state is unknown is "down" too, and the summary says
+     * "unknown": without the cron nothing else is evaluated, and one "ok"
+     * check must not hide that. The other checks may be unknown on a
+     * healthy instance (a queue driver that cannot be read, a history too
+     * short): they do not count as down.
+     *
      * @return array{status: int, down: bool, stale: bool, checks: array<string, int>}
      */
-    public static function summary(?int $now = null): array
+    public static function summary(?int $now = null, ?array $checks = null): array
     {
-        $checks = self::checks($now);
+        $checks ??= self::checks($now);
         $worst = Checks::STATUS_UNKNOWN;
         $stale = false;
+        $blind = false;
         $statuses = [];
         foreach ($checks as $id => $check) {
             $statuses[$id] = $check['status'];
             $worst = max($worst, $check['status']);
             $stale = $stale || $check['stale'];
+            $blind = $blind || ($check['live'] && $check['status'] === Checks::STATUS_UNKNOWN);
+        }
+        if ($blind && $worst !== Checks::STATUS_ERROR) {
+            $worst = Checks::STATUS_UNKNOWN;
         }
         return [
             'status' => $worst,
-            'down' => $worst === Checks::STATUS_ERROR || $stale,
+            'down' => $worst === Checks::STATUS_ERROR || $stale || $blind,
             'stale' => $stale,
             'checks' => $statuses,
         ];

@@ -11,7 +11,7 @@ operational monitoring of the instance — cron, queue, errors, storage
 growth, version — with measurements over time and hysteresis-controlled
 alerts to the administrators. AGPL-3.0-or-later, HumHub >= 1.19.
 
-**Status: 1.0.0 released.** Schema, events, measurements
+**Status: 1.0.0 submitted to the Marketplace, 1.0.1 answers its review.** Schema, events, measurements
 (`Sampler`), rounds (`Rounds`), checks and the alert state machine
 (`Checks`), delivery (`Alerts`, `notifications/`), live reading
 (`Status`, `StatusToken`, `Series`), administration page, status
@@ -104,7 +104,16 @@ MariaDB 11 and MySQL 8.4 (`tests/`, runner `tests/bin/run-humhub-tests.sh`,
   (`queue.oldest_wait`). Not `getDoneJobCount()`: MySQL 8 caches the
   `AUTO_INCREMENT` it reads for up to a day
 - The page is behind `SeeAdminInformation` of the core, not a permission
-  of the module
+  of the module. The settings and the token need `ManageModules` too,
+  checked in `AdminController::beforeAction()`: never as a second access
+  rule, the core lets a request through when any permission rule matches
+- The scan of the uploads has a time limit in the cron
+  (`uploadsScanSeconds`): the daily round runs under the `cron-mutex` of
+  the core, and a long scan looks like a dead cron. An unfinished scan is
+  no measurement, never a partial size
+- English has no message file: it is the source language
+- `AGENTS.md`, `tests/bin/` and `resources/screenshots/it/` are not in the
+  Marketplace package
 - The queue analysis assumes the MySQL driver (`queue` table with
   `reserved_at`/`done_at`). Other drivers make those checks "unknown",
   and that is correct behavior, not a bug

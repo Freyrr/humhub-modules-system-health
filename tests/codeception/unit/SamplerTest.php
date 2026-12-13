@@ -11,6 +11,7 @@ use humhub\modules\systemHealth\services\Sampler;
 use systemHealth\SystemHealthTestCase;
 use Yii;
 use yii\db\Query;
+use yii\helpers\FileHelper;
 
 /**
  * The measurements on the real database engine of the tests (MariaDB 11
@@ -29,6 +30,93 @@ class SamplerTest extends SystemHealthTestCase
         $this->assertArrayHasKey('storage.files', $measured);
         $this->assertGreaterThanOrEqual(0, $measured['storage.files']['']);
         $this->assertGreaterThan(0, (new Query())->from('system_health_sample')->where(['metric' => 'db.size'])->count());
+    }
+
+    public function testTheUploadsAreMeasuredPerDirectory(): void
+    {
+        $this->withUploads(function () {
+            $measured = Sampler::sampleDaily(time());
+            $this->assertSame(['file' => 300, 'profile_image' => 50, 'total' => 350], $this->sorted($measured['storage.uploads']));
+        });
+    }
+
+    public function testTheUploadsAreReadWhereHumHubKeepsThem(): void
+    {
+        // The data mount can be moved (fs.mounts.data), outside the webroot.
+        $dir = Yii::getAlias('@runtime/system-health-mount');
+        FileHelper::createDirectory("$dir/file");
+        file_put_contents("$dir/file/a", str_repeat('x', 70));
+        $mount = Yii::$app->fs->getDataMountConfig();
+        $path = $mount->path;
+        $mount->path = $dir;
+        try {
+            $this->assertContains(['storage.uploads', 'total', 70], Sampler::scanUploads());
+            $mount->path = $dir . '/missing';
+            $this->assertSame([], Sampler::scanUploads(), 'Nothing to read is no measurement, not zero.');
+        } finally {
+            $mount->path = $path;
+            FileHelper::removeDirectory($dir);
+        }
+    }
+
+    public function testAnUnfinishedScanIsNeverAPartialSize(): void
+    {
+        $this->withUploads(function () {
+            $now = time();
+            // No time at all: the scan stops at the first file.
+            $this->module()->uploadsScanSeconds = 0;
+            $measured = Sampler::sampleDaily($now);
+            $this->assertSame([], $measured['storage.uploads']);
+            $this->assertArrayHasKey('db.size', $measured);
+            $this->assertSame(0, (int)(new Query())->from('system_health_sample')->where(['metric' => 'storage.uploads'])->count());
+
+            [$status, $message] = Checks::evaluateDaily($measured, $now)['storage.growth'];
+            $this->assertSame(Checks::STATUS_UNKNOWN, $status);
+            $this->assertStringContainsString('system-health/daily', (string)$message);
+
+            // A scan made by the console, without a limit, is used...
+            $uploads = Sampler::scanUploads();
+            $this->assertSame(350, Sampler::sampleDaily($now, $uploads)['storage.uploads']['total']);
+
+            // ...and stands in for the scans of the cron that do not finish.
+            Yii::$app->db->createCommand()->delete('system_health_sample')->execute();
+            foreach ([10, 1] as $days) {
+                $this->sample($now - $days * 86400, 'db.size', 'total', 1000);
+                $this->sample($now - $days * 86400, 'storage.uploads', 'total', 1000);
+            }
+            $this->assertSame(Checks::STATUS_OK, Checks::evaluateDaily($measured, $now)['storage.growth'][0]);
+
+            // For a day and a half, not longer.
+            $this->assertSame(Checks::STATUS_UNKNOWN, Checks::evaluateDaily($measured, $now + 86400)['storage.growth'][0]);
+        });
+    }
+
+    /** Runs $test with a small uploads directory of its own. */
+    private function withUploads(callable $test): void
+    {
+        // The tests of HumHub keep their data mount out of the webroot.
+        $mount = Yii::$app->fs->getDataMountConfig();
+        $path = $mount->path;
+        $seconds = $this->module()->uploadsScanSeconds;
+        $dir = sys_get_temp_dir() . '/system-health-' . uniqid();
+        foreach (['file/a/1' => 100, 'file/b/2' => 200, 'profile_image/3' => 50] as $file => $size) {
+            FileHelper::createDirectory(dirname("$dir/uploads/$file"));
+            file_put_contents("$dir/uploads/$file", str_repeat('x', $size));
+        }
+        $mount->path = "$dir/uploads";
+        try {
+            $test();
+        } finally {
+            $mount->path = $path;
+            $this->module()->uploadsScanSeconds = $seconds;
+            FileHelper::removeDirectory($dir);
+        }
+    }
+
+    private function sorted(array $values): array
+    {
+        ksort($values);
+        return $values;
     }
 
     public function testErrorsAreCountedSinceTheBookmark(): void

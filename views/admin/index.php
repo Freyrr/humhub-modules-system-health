@@ -23,7 +23,7 @@ if (Yii::$app->user->can(ManageModules::class)) {
 ?>
 <div class="panel panel-default system-health">
     <div class="panel-heading">
-        <strong>System</strong> Health
+        <?= Yii::t('SystemHealthModule.base', '<strong>System</strong> Health') ?>
     </div>
     <div class="panel-body">
         <p class="text-body-secondary">
@@ -32,7 +32,7 @@ if (Yii::$app->user->can(ManageModules::class)) {
             ]) ?>
         </p>
 
-        <ul class="nav nav-tabs mb-3" role="tablist">
+        <ul class="nav nav-tabs mb-3">
             <?php foreach ($tabs as $one => $label): ?>
                 <li class="nav-item">
                     <?= Html::a(Html::encode($label), [$one], [

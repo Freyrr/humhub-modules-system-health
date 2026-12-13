@@ -1,8 +1,8 @@
 {
     "id": "system-health",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "name": "System Health — monitoring & alerts",
-    "description": "Is your community healthy, right now — and was it healthy last night while nobody watched? System Health watches the operations of your HumHub instance: the cron jobs and the queue (depth, stuck jobs, workers consuming), the errors in the application log, the growth of the database and of the uploaded files, the sessions, the version of HumHub against the latest one. Measurements are recorded over time, so you see the trends — the disk filling up in three months is visible today. When something breaks, the administrators get a notification once, and another when it recovers; the state of every check with its history is on one page in the administration. A status endpoint answers 200 or 503 to an external monitor, so the watcher is watched too. The console of HumHub tells you how things are when you look; System Health watches them when you don't.",
+    "description": "System Health watches the cron jobs, the queue, the errors, the storage growth and the version of your HumHub instance. The measurements are kept over time and shown as charts. Administrators get an alert when a check fails and another when it recovers, and an external monitor can read the state from a status endpoint.",
     "humhub": {
         "minVersion": "1.19"
     },

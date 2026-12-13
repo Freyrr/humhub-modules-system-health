@@ -6,9 +6,15 @@
 
 namespace systemHealth\functional;
 
+use humhub\libs\BasePermission;
+use humhub\modules\admin\permissions\ManageModules;
+use humhub\modules\admin\permissions\SeeAdminInformation;
 use humhub\modules\systemHealth\services\StatusToken;
+use humhub\modules\user\components\PermissionManager;
+use PHPUnit\Framework\Assert;
 use systemHealth\FunctionalTester;
 use Yii;
+use yii\helpers\Url;
 
 /**
  * The page of the module and the status endpoint.
@@ -50,6 +56,78 @@ class AdminCest
         $I->seeResponseCodeIs(403);
     }
 
+    /**
+     * "See admin information" without "Manage modules": the user reads the
+     * checks and cannot change the module.
+     */
+    public function testADelegatedUserCannotChangeTheModule(FunctionalTester $I): void
+    {
+        $settings = Yii::$app->getModule('system-health')->settings;
+        $settings->set('sampleRetentionDays', 90);
+        $settings->set('alertsEnabled', 1);
+        StatusToken::generate();
+        $hash = $settings->get(StatusToken::SETTING_HASH);
+        $this->allow(SeeAdminInformation::class);
+        $I->amUser2();
+
+        $I->amOnRoute('/system-health/admin');
+        $I->seeResponseCodeIs(200);
+        $I->seeElement('#system-health-checks');
+        $I->dontSeeElement('#system-health-tab-settings');
+
+        $I->amOnRoute('/system-health/admin/settings');
+        $I->seeResponseCodeIs(403);
+        $I->sendAjaxPostRequest(Url::to(['/system-health/admin/settings']), ['ConfigureForm' => [
+            'alertsEnabled' => '0', 'sampleRetentionDays' => '7', 'queueDepthWarning' => '200', 'queueDepthError' => '2000',
+            'errorsPerDayWarning' => '10', 'errorsPerDayError' => '100', 'statusEndpointEnabled' => '1',
+        ]]);
+        $I->seeResponseCodeIs(403);
+        $I->sendAjaxPostRequest(Url::to(['/system-health/admin/token']));
+        $I->seeResponseCodeIs(403);
+
+        $settings = Yii::$app->getModule('system-health')->settings;
+        $settings->reload();
+        Assert::assertSame(90, (int)$settings->get('sampleRetentionDays'));
+        Assert::assertSame(1, (int)$settings->get('alertsEnabled'));
+        Assert::assertEmpty($settings->get(StatusToken::SETTING_ENABLED));
+        Assert::assertSame($hash, $settings->get(StatusToken::SETTING_HASH));
+    }
+
+    public function testManageModulesAloneIsNotEnough(FunctionalTester $I): void
+    {
+        $this->allow(ManageModules::class);
+        $I->amUser2();
+        $I->amOnRoute('/system-health/admin/settings');
+        $I->seeResponseCodeIs(403);
+    }
+
+    public function testBothPermissionsOpenTheSettings(FunctionalTester $I): void
+    {
+        $this->allow(SeeAdminInformation::class);
+        $this->allow(ManageModules::class);
+        $I->amUser2();
+        $I->amOnRoute('/system-health/admin/settings');
+        $I->seeResponseCodeIs(200);
+        $I->see('Send the alerts to the administrators');
+    }
+
+    /** Gives a permission to the group of User2 (Moderators). */
+    private function allow(string $permission): void
+    {
+        (new PermissionManager())->setGroupState(3, $permission, BasePermission::STATE_ALLOW);
+    }
+
+    public function _after(FunctionalTester $I): void
+    {
+        foreach ([SeeAdminInformation::class, ManageModules::class] as $permission) {
+            (new PermissionManager())->setGroupState(3, $permission, null);
+        }
+        $settings = Yii::$app->getModule('system-health')->settings;
+        foreach (['sampleRetentionDays', 'alertsEnabled', StatusToken::SETTING_HASH, StatusToken::SETTING_ENABLED] as $name) {
+            $settings->delete($name);
+        }
+    }
+
     public function testTheEndpointNeedsToBeEnabledAndTheToken(FunctionalTester $I): void
     {
         $module = Yii::$app->getModule('system-health');
@@ -68,6 +146,11 @@ class AdminCest
         $I->seeResponseCodeIs(200);
         $I->see('"cron.alive":"ok"');
         $I->dontSee('The cron of HumHub');
+
+        Yii::$app->settings->set('cronLastRun', 0);
+        $I->amOnRoute('/system-health/status', ['token' => $token]);
+        $I->seeResponseCodeIs(503);
+        $I->see('"status":"unknown"');
 
         Yii::$app->settings->set('cronLastRun', time() - 7200);
         $I->amOnRoute('/system-health/status', ['token' => $token]);

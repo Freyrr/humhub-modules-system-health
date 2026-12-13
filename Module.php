@@ -66,6 +66,14 @@ class Module extends \humhub\components\Module
      */
     public int $queueSilentMinutes = 15;
 
+    /**
+     * Seconds the scan of the uploads directory may take in the daily cron
+     * run. The scan holds the cron of HumHub while it works: well below
+     * $cronSilentMinutes, so a slow storage never looks like a dead cron.
+     * A scan that does not finish gives no measurement, never a partial one.
+     */
+    public int $uploadsScanSeconds = 60;
+
     /** Hours the same alert is not repeated while the check keeps failing. */
     public int $alertRepeatHours = 24;
 

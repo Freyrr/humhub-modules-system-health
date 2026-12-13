@@ -25,9 +25,11 @@ jobs:
       - name: Check that the translations have the same keys
         run: |
           php -r '
-            $en = array_keys(require "messages/en/base.php");
-            foreach (glob("messages/*/base.php") as $file) {
+            // English is the source language: it has no file of its own.
+            $files = glob("messages/*/base.php");
+            $first = array_keys(require $files[0]);
+            foreach ($files as $file) {
                 $keys = array_keys(require $file);
-                $diff = array_merge(array_diff($en, $keys), array_diff($keys, $en));
+                $diff = array_merge(array_diff($first, $keys), array_diff($keys, $first));
                 if ($diff) { fwrite(STDERR, "$file: " . implode(" | ", $diff) . "\n"); exit(1); }
             }'

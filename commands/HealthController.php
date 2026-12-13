@@ -8,8 +8,10 @@ namespace humhub\modules\systemHealth\commands;
 
 use humhub\modules\systemHealth\services\Checks;
 use humhub\modules\systemHealth\services\Rounds;
+use humhub\modules\systemHealth\services\Sampler;
 use humhub\modules\systemHealth\services\Status;
 use Throwable;
+use Yii;
 use yii\console\Controller;
 use yii\console\ExitCode;
 use yii\helpers\Console;
@@ -25,8 +27,8 @@ class HealthController extends Controller
      *
      * The cron checks are evaluated live, like on the page: a dead cron is
      * reported even though the module itself has stopped running. Exit
-     * code 0 when nothing is in error or stale, 1 otherwise (and 2 when
-     * the state cannot be read at all).
+     * code 0 when nothing is in error or stale and the state of the cron is
+     * known, 1 otherwise (and 2 when the state cannot be read at all).
      */
     public function actionStatus(): int
     {
@@ -37,7 +39,6 @@ class HealthController extends Controller
             return 2;
         }
 
-        $down = false;
         foreach ($checks as $id => $check) {
             $word = Status::word($check['status']);
             $color = match ($check['status']) {
@@ -52,10 +53,9 @@ class HealthController extends Controller
                 $this->stdout('stale ', Console::FG_RED);
             }
             $this->stdout($check['message'] . "\n");
-            $down = $down || $check['status'] === Checks::STATUS_ERROR || $check['stale'];
         }
 
-        return $down ? ExitCode::UNSPECIFIED_ERROR : ExitCode::OK;
+        return Status::summary(null, $checks)['down'] ? ExitCode::UNSPECIFIED_ERROR : ExitCode::OK;
     }
 
     /**
@@ -75,10 +75,24 @@ class HealthController extends Controller
 
     /**
      * Runs the daily round now: heavy measurements, daily checks, purge.
+     *
+     * Here the scan of the uploads has no time limit, and it is made before
+     * the round so that a long one does not keep the fast rounds waiting.
+     * With a storage too large for the limit of the cron, run this command
+     * once a day in a cron job of its own.
      */
     public function actionDaily(): int
     {
-        if (!Rounds::daily()) {
+        try {
+            $uploads = Sampler::scanUploads();
+        } catch (Throwable $e) {
+            // A directory that cannot be read costs its own measurement, not
+            // the rest of the round.
+            $this->stderr('The uploads cannot be measured: ' . $e->getMessage() . "\n", Console::FG_RED);
+            Yii::error('Scan of the uploads failed: ' . $e->getMessage(), 'system-health');
+            $uploads = [];
+        }
+        if (!Rounds::daily(null, $uploads)) {
             $this->stderr("Another round is running: try again in a minute.\n");
             return ExitCode::TEMPFAIL;
         }

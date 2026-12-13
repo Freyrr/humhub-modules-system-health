@@ -9,6 +9,7 @@ namespace humhub\modules\systemHealth\services;
 use FilesystemIterator;
 use humhub\modules\queue\driver\MySQL as MySQLQueue;
 use humhub\modules\queue\interfaces\QueueInfoInterface;
+use humhub\components\fs\LocalMountConfig;
 use humhub\modules\systemHealth\Module;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -74,14 +75,28 @@ class Sampler
      * - db.size (total and the largest tables): information_schema
      * - storage.files: SUM(file.size), what HumHub believes it stores
      * - storage.uploads (total and per first-level directory): the disk
+     *
+     * In the cron the scan of the uploads has a time limit
+     * (Module::$uploadsScanSeconds). When it does not finish,
+     * "storage.uploads" is present but empty in the result: the checks can
+     * say why the size is missing, and no row is stored.
+     *
+     * $uploads is a scan already made by the caller, as scanUploads()
+     * returns it: the console makes it without a limit, before the round.
      */
-    public static function sampleDaily(?int $now = null): array
+    public static function sampleDaily(?int $now = null, ?array $uploads = null): array
     {
         $now ??= time();
         $measured = [];
         self::collect($measured, 'db', fn() => self::measureDatabase());
         self::collect($measured, 'files', fn() => self::measureFiles());
-        self::collect($measured, 'uploads', fn() => self::measureUploads());
+        self::collect($measured, 'uploads', function () use (&$measured, $uploads) {
+            $rows = $uploads ?? self::scanUploads(self::module()->uploadsScanSeconds);
+            if ($rows === null) {
+                $measured['storage.uploads'] = [];
+            }
+            return $rows ?? [];
+        });
         self::store($measured, $now);
         return $measured;
     }
@@ -181,7 +196,8 @@ class Sampler
         $settings = self::module()->settings;
         $maxId = (new Query())->from('{{%log}}')->max('id');
         $maxId = $maxId === null ? 0 : (int)$maxId;
-        $last = $settings->get('lastErrorLogId');
+        // Not from the cache of the process: another one may have counted.
+        $last = $settings->getUncached('lastErrorLogId');
 
         if ($last === null || $last === '') {
             $settings->set('lastErrorLogId', $maxId);
@@ -290,14 +306,24 @@ class Sampler
     }
 
     /**
-     * What the disk actually holds under @webroot/uploads, per first-level
-     * directory (file, profile_image, ...) and in total. The symbolic
+     * What the disk actually holds in the data directory of HumHub
+     * (@webroot/uploads unless fs.mounts.data was moved), per first-level
+     * directory (file, profile_image, ...) and in total. A data mount that is
+     * not a local disk cannot be measured: no rows. The symbolic
      * links are not followed: a link to a shared volume would be counted
      * as ours, or twice. Unreadable directories are skipped, not fatal.
+     *
+     * $seconds limits the time of the scan (null: no limit). When it is
+     * over the answer is null: a partial size would look like a size that
+     * dropped, and the growth computed on it would be false.
+     *
+     * @return array<int, array{0: string, 1: string, 2: int}>|null
      */
-    private static function measureUploads(): array
+    public static function scanUploads(?int $seconds = null): ?array
     {
-        $root = Yii::getAlias('@webroot/uploads', false);
+        $deadline = $seconds === null ? null : microtime(true) + $seconds;
+        $mount = Yii::$app->fs->getDataMountConfig();
+        $root = $mount instanceof LocalMountConfig ? Yii::getAlias($mount->path, false) : false;
         if ($root === false || !is_dir($root)) {
             return [];
         }
@@ -309,7 +335,10 @@ class Sampler
                 continue;
             }
             $name = $entry->getFilename();
-            $size = $entry->isDir() ? self::directorySize($entry->getPathname()) : (int)$entry->getSize();
+            $size = $entry->isDir() ? self::directorySize($entry->getPathname(), $deadline) : (int)$entry->getSize();
+            if ($size === null) {
+                return null;
+            }
             if ($entry->isDir()) {
                 $sizes[$name] = $size;
             } else {
@@ -327,7 +356,8 @@ class Sampler
         return $rows;
     }
 
-    private static function directorySize(string $path): int
+    /** The bytes under $path, or null when $deadline passed before the end. */
+    private static function directorySize(string $path, ?float $deadline): ?int
     {
         $size = 0;
         $iterator = new RecursiveIteratorIterator(
@@ -336,6 +366,9 @@ class Sampler
             RecursiveIteratorIterator::CATCH_GET_CHILD,
         );
         foreach ($iterator as $file) {
+            if ($deadline !== null && microtime(true) >= $deadline) {
+                return null;
+            }
             if (!$file->isLink() && $file->isFile()) {
                 $size += (int)$file->getSize();
             }

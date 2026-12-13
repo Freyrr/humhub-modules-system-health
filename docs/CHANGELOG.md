@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.0.1 (December 12, 2026)
+
+Changes requested by the Marketplace review of 1.0.0.
+
+- Security: the settings and the token of the status endpoint need the
+  permission "Manage modules". A user with only "See admin information"
+  could open and change them;
+- the scan of the uploads in the daily cron stops after 60 seconds
+  (`uploadsScanSeconds`): on a large storage it held the cron of HumHub and
+  raised a false "the cron has not run". A scan that does not finish is
+  reported as such, never as a partial size; `yii system-health/daily` scans
+  without a limit;
+- the status endpoint and `yii system-health/status` no longer report "ok"
+  when the cron has never recorded a run: the endpoint answers 503;
+- when the tables of the module cannot be read, the status endpoint answers
+  503 and the console exits with 2: both could say "ok" as long as the cron
+  was running. The page keeps showing the live checks of the cron;
+- two overlapping cron processes can no longer run the same round twice and
+  count the same errors twice;
+- the uploads are measured where HumHub keeps them when the data mount was
+  moved, and a directory that cannot be read no longer cancels the whole
+  `yii system-health/daily`;
+- the message of a queue that cannot be measured is fully translated for who
+  reads it;
+- accessibility: the tabs and the periods are marked as links with the
+  current one, and the meaning of "stale" is written on the page instead of
+  in a tooltip;
+- the heading of the page can be translated; the empty English message file
+  is gone;
+- documentation: `docs/README.md`, and `docs/DEVELOPER.md` for the tests and
+  the development environment; shorter description and new screenshots.
+
 ## 1.0.0 (December 12, 2026)
 
 First version.
@@ -51,8 +83,7 @@ First version.
 - the charts join the points of the series measured once a day (database,
   uploads) at 24 hours and 7 days, and mark an isolated point with a dot;
 - a size that does not grow is said so, not "grows by -40 %";
-- screenshots in English and Italian (`resources/screenshots`, `/it`),
-  taken by `tests/bin/take-screenshots.py` from the development instance;
+- screenshots in English and Italian (`resources/screenshots`, `/it`);
 - translations: Italian, German;
 - tests: Codeception unit and functional suites, runnable in Docker on
   MariaDB 11 or MySQL 8.4 (`DB_ENGINE=mysql`); the runner checks the

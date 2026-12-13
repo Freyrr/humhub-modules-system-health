@@ -68,15 +68,18 @@ class Rounds
     /**
      * The daily round: heavy measurements, daily checks, purge.
      *
+     * $uploads is a scan of the uploads made before the round, outside the
+     * mutex: see Sampler::sampleDaily().
+     *
      * @return bool whether the round ran (false when the mutex is taken)
      */
-    public static function daily(?int $now = null): bool
+    public static function daily(?int $now = null, ?array $uploads = null): bool
     {
         $now ??= time();
         $module = self::module();
 
-        return self::locked(function () use ($now, $module) {
-            $measured = Sampler::sampleDaily($now);
+        return self::locked(function () use ($now, $module, $uploads) {
+            $measured = Sampler::sampleDaily($now, $uploads);
             Checks::runDaily($measured, $now);
             Sampler::purge($now);
             $module->settings->set('lastPurgeAt', $now);
@@ -90,7 +93,10 @@ class Rounds
     public static function isDue(int $now): bool
     {
         $module = self::module();
-        $last = (int)$module->settings->get('lastSampleAt', 0);
+        // Read from the database: the settings are cached for the life of the
+        // process, and the second look, under the mutex, must see the round
+        // another process has just run.
+        $last = (int)$module->settings->getUncached('lastSampleAt', 0);
         $interval = max(1, $module->sampleIntervalMinutes) * 60;
         // A bookmark in the future (a clock moved back) must not stop the
         // sampling until the clock catches up.

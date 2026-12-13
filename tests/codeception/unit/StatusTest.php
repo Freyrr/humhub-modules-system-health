@@ -6,7 +6,9 @@
 
 namespace systemHealth\unit;
 
+use humhub\modules\queue\driver\MySQL;
 use humhub\modules\systemHealth\services\Checks;
+use humhub\modules\systemHealth\services\Rounds;
 use humhub\modules\systemHealth\services\Status;
 use humhub\modules\systemHealth\services\StatusToken;
 use systemHealth\SystemHealthTestCase;
@@ -48,6 +50,78 @@ class StatusTest extends SystemHealthTestCase
         $summary = Status::summary($now);
         $this->assertFalse($summary['down']);
         $this->assertSame(Checks::STATUS_UNKNOWN, $summary['checks']['queue.depth']);
+    }
+
+    public function testAnUnknownCronIsNotHiddenByAnOkCheck(): void
+    {
+        // Rounds launched by hand on an instance without cron: the checks
+        // have a state, the cron never recorded a run.
+        $now = time();
+        $this->cronRanAt(0);
+        Checks::updateState('queue.stuck', Checks::STATUS_OK, 'fine', [], $now - 60);
+
+        $summary = Status::summary($now);
+        $this->assertSame(Checks::STATUS_UNKNOWN, $summary['checks']['cron.alive']);
+        $this->assertSame(Checks::STATUS_OK, $summary['checks']['queue.stuck']);
+        $this->assertSame(Checks::STATUS_UNKNOWN, $summary['status']);
+        $this->assertTrue($summary['down']);
+
+        // An error stays an error.
+        Checks::updateState('queue.stuck', Checks::STATUS_ERROR, 'stuck', [], $now - 60);
+        $this->assertSame(Checks::STATUS_ERROR, Status::summary($now)['status']);
+    }
+
+    public function testStatesThatCannotBeReadAreNeverOk(): void
+    {
+        $now = time();
+        $this->cronRanAt($now - 60);
+        $db = Yii::$app->db;
+        $db->createCommand('RENAME TABLE system_health_check TO system_health_check_away')->execute();
+        try {
+            $thrown = false;
+            try {
+                Status::summary($now);
+            } catch (\Throwable) {
+                $thrown = true;
+            }
+            $this->assertTrue($thrown, 'A cron that runs must not answer for checks nobody can read.');
+            $this->assertSame(Checks::STATUS_OK, Status::live($now)['cron.alive']['status'], 'The page keeps the live checks.');
+        } finally {
+            $db->createCommand('RENAME TABLE system_health_check_away TO system_health_check')->execute();
+        }
+    }
+
+    public function testAMessageInsideAMessageIsTranslatedToo(): void
+    {
+        // The queue of the tests is the instant one: the MySQL driver has
+        // no measurement here, as when reading its table fails.
+        $now = time();
+        $this->cronRanAt($now - 60);
+        $queue = Yii::$app->get('queue');
+        Yii::$app->set('queue', ['class' => MySQL::class, 'mutex' => Yii::$app->mutex]);
+        Yii::$app->language = 'en-US';
+        try {
+            Checks::runFast([], $now);
+            $this->assertStringContainsString('the stuck jobs', Status::checks($now)['queue.stuck']['message']);
+            Yii::$app->language = 'it';
+            $message = Status::checks($now)['queue.stuck']['message'];
+            $this->assertStringContainsString(Yii::t('SystemHealthModule.base', 'the stuck jobs'), $message);
+            $this->assertStringNotContainsString('the stuck jobs', $message);
+        } finally {
+            Yii::$app->language = 'en-US';
+            Yii::$app->set('queue', $queue);
+        }
+    }
+
+    public function testTheRoundIsNotRepeatedByAProcessWithAnOldBookmark(): void
+    {
+        $now = time();
+        $this->module()->settings->set('lastSampleAt', $now - 86400);
+        $this->assertTrue(Rounds::isDue($now));
+        // Another process runs the round: the database knows, the settings
+        // cached in this process do not.
+        Yii::$app->db->createCommand()->update('setting', ['value' => (string)$now], ['name' => 'lastSampleAt', 'module_id' => 'system-health'])->execute();
+        $this->assertFalse(Rounds::isDue($now));
     }
 
     public function testAStoredMessageIsTranslatedForTheReader(): void

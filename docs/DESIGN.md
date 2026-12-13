@@ -1,8 +1,7 @@
 # Design
 
 How the module watches the instance, and why. This document is the source
-of truth for what the module does (see AGENTS.md): change it first, then
-the code.
+of truth for what the module does: change it first, then the code.
 
 ## Goals
 
@@ -50,7 +49,7 @@ with SELECT).
 | Jobs consumed | the oldest job due and not reserved in the `queue` table (`MIN(pushed_at + delay)`, MySQL driver). Not `getDoneJobCount()`: it reads `AUTO_INCREMENT` from `information_schema`, which MySQL 8 caches for up to a day (`information_schema_stats_expiry`) — a delta on it would report a healthy queue as stopped |
 | Errors | table `log` of the Yii `DbTarget` (`id`, `level` 1 = error, 2 = warning, `category`, `log_time`) |
 | Database size | `information_schema.TABLES` (`data_length + index_length`) of the current schema |
-| Uploaded files | `SUM(file.size)` and the size of `@webroot/uploads` on disk |
+| Uploaded files | `SUM(file.size)` and the size on disk of the data directory of HumHub (`@webroot/uploads` unless the mount `data` was moved) |
 | Sessions | `user_http_session` (`expire`): valid and expired rows |
 | Version | `HumHubAPI::getLatestHumHubVersion()` (cached by the core), only when `params['humhub']['apiEnabled']` |
 
@@ -103,6 +102,25 @@ is tested without the cron:
 The event handlers run inside `Events::guard()`: `Component::trigger()`
 calls them without a `try/catch`, and an exception would end the cron
 run of the core.
+
+The daily round runs **inside** the cron run of the core, under its
+`cron-mutex`: while it works, every other `cron/run` is skipped and
+`cronLastRun` stays old. On a large or slow storage the scan of the uploads
+could take longer than `cronSilentMinutes`, and the module would raise a
+false "the cron has not run". So the scan has a time limit in the cron
+(`Module::$uploadsScanSeconds`, 60):
+
+- a scan that does not finish stores **nothing**: a partial size would look
+  like a storage that shrank;
+- `storage.growth` then uses the last complete measurement, if it is less
+  than 36 hours old; without one it is "unknown" and says what to do;
+- `yii system-health/daily` scans without a limit, before taking the mutex
+  of the module, so the fast rounds go on meanwhile. A large instance runs
+  it once a day from a cron job of its own.
+
+A queue job would hide the cost from the cron too, but pushing it writes in
+the `queue` table of the core, and the measurement would depend on the queue
+the module watches.
 
 Every measurement and every check runs in its own `try/catch`: an
 exception becomes a Yii log entry (category `system-health`) and the
@@ -229,7 +247,11 @@ Three readers evaluate live:
 - **the administration page**, at every opening;
 - **the status endpoint** `GET /system-health/status?token=…`, for an
   external monitor (Uptime Kuma, UptimeRobot, Nagios…). It answers `200`
-  when no check is in error and the state is not stale, `503` otherwise.
+  when no check is in error, the state is not stale and the state of the
+  cron is known, `503` otherwise. An unknown cron (it never recorded a run)
+  is not fine: nothing else is evaluated without it, and one "ok" check must
+  not hide that. The other checks may be "unknown" on a healthy instance (a
+  queue driver that cannot be read) and do not change the answer.
   Disabled by default; the administrator generates the token in the
   configuration, shown once and stored as a SHA-256 hash. The answer
   lists the id and the status of every check, without messages or
@@ -284,7 +306,9 @@ alert would be noise.
 ## Reading
 
 One page in the administration, behind the permission
-`SeeAdminInformation` of the core — whoever sees Administration →
+`SeeAdminInformation` of the core (the settings and the token need
+`ManageModules` too, checked in `beforeAction()`: the permission rules of the
+core let a request through when any of them matches) — whoever sees Administration →
 Information (where cron and queue already are) sees this page too:
 
 - the checks: status, message, since when, last run, stale marker;
@@ -310,7 +334,7 @@ and nothing else: the queue needs no bookmark.
 The less common knobs are public properties of the module, set in the
 configuration file of HumHub: `sampleIntervalMinutes`,
 `cronSilentMinutes`, `queueSilentMinutes`, `stuckJobSeconds`, `alertRepeatHours`,
-`flapThreshold`.
+`flapThreshold`, `uploadsScanSeconds`.
 
 ## What the module does not watch
 

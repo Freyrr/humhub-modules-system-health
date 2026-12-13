@@ -98,6 +98,9 @@ class Checks
     /** Days of history storage.growth needs at least; 30 are preferred. */
     public const GROWTH_MIN_DAYS = 7;
 
+    /** Hours a complete measurement of the storage stands in for a scan that did not finish. */
+    public const GROWTH_CURRENT_HOURS = 36;
+
     /** sessions.gc warns when the expired sessions are more than this many… */
     public const SESSIONS_EXPIRED_MIN = 10000;
 
@@ -261,7 +264,7 @@ class Checks
      * Why a queue measurement is missing: a driver without a queue to
      * watch, a driver that cannot tell, or a measurement that failed.
      */
-    private static function queueUnknown(string $what): array
+    private static function queueUnknown(Message $what): array
     {
         $queue = Yii::$app->queue;
         $driver = (new ReflectionClass($queue))->getShortName();
@@ -320,10 +323,21 @@ class Checks
      */
     private static function storageGrowth(array $measured, int $now): array
     {
-        if (!isset($measured['db.size']['total'], $measured['storage.uploads']['total'])) {
+        if (isset($measured['db.size']['total'], $measured['storage.uploads']['total'])) {
+            $current = (int)$measured['db.size']['total'] + (int)$measured['storage.uploads']['total'];
+        } elseif (($measured['storage.uploads'] ?? null) === []) {
+            // The scan ran out of time in the cron. Where the storage is
+            // that large, "yii system-health/daily" scans without a limit:
+            // its measurement is worth a day.
+            $last = self::storageBaseline($now, SORT_DESC);
+            if ($last === null || $last[0] < $now - self::GROWTH_CURRENT_HOURS * 3600) {
+                $seconds = self::module()->uploadsScanSeconds;
+                return [self::STATUS_UNKNOWN, Message::t('The scan of the uploads did not finish within the {seconds} seconds it may take in the cron. Run "yii system-health/daily" once a day in a cron job of its own: it has no limit.', ['seconds' => $seconds]), ['seconds' => $seconds]];
+            }
+            $current = $last[1];
+        } else {
             return [self::STATUS_UNKNOWN, Message::t('The size of the database or of the uploads could not be measured today.'), []];
         }
-        $current = (int)$measured['db.size']['total'] + (int)$measured['storage.uploads']['total'];
 
         $base = self::storageBaseline($now - 30 * 86400, SORT_DESC)
             ?? self::storageBaseline($now - self::GROWTH_MIN_DAYS * 86400, SORT_ASC);
@@ -539,8 +553,8 @@ class Checks
      *
      * The order matters: the state is saved before the alert is sent. If
      * the mail fails, the alert is lost until the reminder — but an alert
-     * is never sent twice because a save failed after it (AGENTS.md: "a
-     * retry never duplicates it").
+     * is never sent twice because a save failed after it
+     * (docs/DESIGN.md: "a retry never duplicates it").
      *
      * Called by the cron rounds only. The live evaluations of the page, of
      * the endpoint and of the console command read the checks without

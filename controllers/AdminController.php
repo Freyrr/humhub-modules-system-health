@@ -17,6 +17,7 @@ use humhub\modules\systemHealth\services\StatusToken;
 use Throwable;
 use Yii;
 use yii\web\BadRequestHttpException;
+use yii\web\ForbiddenHttpException;
 
 /**
  * The page of the module in the administration.
@@ -39,14 +40,37 @@ class AdminController extends Controller
     public const FLASH_TOKEN = 'systemHealthToken';
 
     /**
+     * The actions that change the module: they need ManageModules too.
+     *
+     * Checked in beforeAction() and not with an access rule: HumHub lets a
+     * request through when any permission rule matches, so a second rule
+     * would not restrict anything.
+     */
+    private const MANAGE_ACTIONS = ['settings', 'token'];
+
+    /**
      * @inheritdoc
      */
     protected function getAccessRules()
     {
         return [
-            ['permissions' => SeeAdminInformation::class],
-            ['permissions' => ManageModules::class, 'actions' => ['settings', 'token']],
+            ['permission' => SeeAdminInformation::class],
         ];
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function beforeAction($action)
+    {
+        if (!parent::beforeAction($action)) {
+            return false;
+        }
+        if (in_array($action->id, self::MANAGE_ACTIONS, true) && !Yii::$app->user->can(ManageModules::class)) {
+            throw new ForbiddenHttpException(Yii::t('SystemHealthModule.base', 'You are not allowed to change the settings of this module.'));
+        }
+
+        return true;
     }
 
     public function actionIndex($range = Series::RANGE_24H)
@@ -64,6 +88,7 @@ class AdminController extends Controller
             $checks = Status::checks($now);
         } catch (Throwable $e) {
             Yii::error($e, 'system-health');
+            $checks = Status::live($now);
             $error = Yii::t('SystemHealthModule.base', 'The states of the checks cannot be read: the tables of the module are missing or damaged. The error was logged.');
         }
         try {

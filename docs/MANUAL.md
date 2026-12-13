@@ -73,7 +73,8 @@ https://your-community/system-health/status?token=…
 ```
 
 and gets HTTP `200` when everything is fine and `503` when a check is in
-error or the module has not run for too long. Enable it in the settings
+error, the module has not run for too long or the cron has never recorded a
+run. Enable it in the settings
 and generate the token there: it is shown once, copy it into the
 monitor. The answer contains only the names and the states of the
 checks, no details. The same monitor also tells you when the site is down
@@ -102,6 +103,20 @@ the cron run; the expensive ones (sizing the database, scanning the
 uploads) run once a day inside the daily cron. The module writes only in
 its own two tables.
 
+The scan of the uploads stops after 60 seconds, because the cron of HumHub
+waits for it. If your storage needs more, the check *Storage growth* says so:
+run `php yii system-health/daily` once a day in a cron job of its own, where
+the scan has no limit. The limit can be changed in
+`protected/config/common.php`:
+
+```php
+'modules' => [
+    'system-health' => ['uploadsScanSeconds' => 120],
+],
+```
+
+Keep it well below ten minutes: after that the cron counts as stopped.
+
 ## Console
 
 For your shell scripts and your own monitoring:
@@ -112,7 +127,7 @@ php yii system-health/status
 
 prints the state of the checks, one per line — suitable for a quick look
 or a cron-based external watchdog. The exit code is 0 when nothing is in
-error or stale, 1 otherwise.
+error or stale and the cron has recorded a run, 1 otherwise.
 
 ```
 php yii system-health/run
