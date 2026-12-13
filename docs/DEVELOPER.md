@@ -25,6 +25,7 @@ database.
 
 | Test class | What it covers |
 |---|---|
+| `unit/AlertsTest` | The notification after the queue, the round started by hand |
 | `unit/MigrationTest` | Collation, engine and keys of the tables |
 | `unit/SamplerTest` | The measurements on the real database, the bookmark of the log, the time limit of the uploads scan |
 | `unit/StateMachineTest` | When an alert is sent, repeated and closed |

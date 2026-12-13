@@ -22,6 +22,10 @@ use yii\helpers\Url;
  * the mail already did the job then. The facts are in the payload, read
  * at display time: kind (failing, worse, reminder, recovered), check,
  * status, message.
+ *
+ * The queue stores the notification serialized, and the core keeps only
+ * the source and the originator (SocialActivity::__serialize()): the
+ * payload is kept here, or the bell would show an alert without facts.
  */
 class HealthAlert extends BaseNotification
 {
@@ -43,6 +47,23 @@ class HealthAlert extends BaseNotification
     /**
      * @inheritdoc
      */
+    public function __serialize(): array
+    {
+        return array_merge(parent::__serialize(), ['payload' => $this->payload]);
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function __unserialize($unserializedArr)
+    {
+        parent::__unserialize($unserializedArr);
+        $this->payload = $unserializedArr['payload'] ?? null;
+    }
+
+    /**
+     * @inheritdoc
+     */
     public function category()
     {
         return new HealthNotificationCategory();
@@ -57,11 +78,32 @@ class HealthAlert extends BaseNotification
     }
 
     /**
+     * The facts of the alert: from the payload, or from the stored record.
+     * The core decodes the record only where it renders the list
+     * (BaseNotification::getViewParams()), not for every reader.
+     */
+    private function facts(): array
+    {
+        if (is_array($this->payload)) {
+            return $this->payload;
+        }
+        $stored = $this->record->payload ?? null;
+        $facts = is_string($stored) ? json_decode($stored, true) : $stored;
+
+        return is_array($facts) ? $facts : [];
+    }
+
+    /**
      * @inheritdoc
      */
     public function html()
     {
-        $payload = is_array($this->payload) ? $this->payload : [];
+        $payload = $this->facts();
+        if (empty($payload['check'])) {
+            // Sent by 1.0.0 or 1.0.1, which lost the facts in the queue: it
+            // may have been a failure or a recovery, so it claims neither.
+            return Yii::t('SystemHealthModule.base', 'System Health: the state of a check changed. Open the page to see it.');
+        }
         $check = Html::tag('strong', Html::encode(Checks::label((string)($payload['check'] ?? ''))));
         $source = $payload['messageSource'] ?? null;
         $message = Html::encode(Message::ofState((string)($payload['message'] ?? ''), is_array($source) ? [Message::DETAILS_KEY => $source] : []));
@@ -79,6 +121,11 @@ class HealthAlert extends BaseNotification
      */
     public function getMailSubject()
     {
-        return Alerts::subject((string)($this->payload['kind'] ?? ''), (string)($this->payload['check'] ?? ''));
+        $payload = $this->facts();
+        if (empty($payload['check'])) {
+            return Yii::t('SystemHealthModule.base', 'System Health');
+        }
+
+        return Alerts::subject((string)($payload['kind'] ?? ''), (string)$payload['check']);
     }
 }

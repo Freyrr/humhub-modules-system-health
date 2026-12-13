@@ -1,6 +1,6 @@
 {
     "id": "system-health",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "name": "System Health — monitoring & alerts",
     "description": "System Health watches the cron jobs, the queue, the errors, the storage growth and the version of your HumHub instance. The measurements are kept over time and shown as charts. Administrators get an alert when a check fails and another when it recovers, and an external monitor can read the state from a status endpoint.",
     "humhub": {

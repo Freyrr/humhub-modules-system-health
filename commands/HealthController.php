@@ -21,6 +21,8 @@ use yii\helpers\Console;
  */
 class HealthController extends Controller
 {
+    private const NOT_DONE = "The round was not done: another one is running (try again in a minute), or it failed (see the log of HumHub, category system-health).\n";
+
     /**
      * Prints the state of the checks, one per line — suitable for a quick
      * look or a cron-based external watchdog.
@@ -61,12 +63,14 @@ class HealthController extends Controller
     /**
      * Runs a fast round now, whatever the interval: measurements, checks,
      * alerts. For trying the module after the installation.
+     *
+     * Not through $this->module: the controllers of the console map belong
+     * to the application, and its settings are those of the core.
      */
     public function actionRun(): int
     {
-        $this->module->settings->set('lastSampleAt', 0);
-        if (!Rounds::fast()) {
-            $this->stderr("Another round is running: try again in a minute.\n");
+        if (!Rounds::fast(null, true)) {
+            $this->stderr(self::NOT_DONE);
             return ExitCode::TEMPFAIL;
         }
         $this->stdout("Round done.\n");
@@ -93,7 +97,7 @@ class HealthController extends Controller
             $uploads = [];
         }
         if (!Rounds::daily(null, $uploads)) {
-            $this->stderr("Another round is running: try again in a minute.\n");
+            $this->stderr(self::NOT_DONE);
             return ExitCode::TEMPFAIL;
         }
         $this->stdout("Daily round done.\n");

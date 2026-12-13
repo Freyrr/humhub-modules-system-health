@@ -360,8 +360,8 @@ configuration file of HumHub: `sampleIntervalMinutes`,
 ## Alternatives considered
 
 - **A heartbeat job in the queue**: the most direct proof that a worker
-  consumes, but it writes in the `queue` table of the core. The delta of
-  the done jobs is read-only and enough.
+  consumes, but it writes in the `queue` table of the core. The age of the
+  oldest due job is read-only and enough.
 - **Detecting the dead cron from the web requests** (a check at every
   page view): works without an external monitor, but costs on every
   request of every user. The page and the endpoint cover the case.

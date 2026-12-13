@@ -11,7 +11,7 @@ operational monitoring of the instance — cron, queue, errors, storage
 growth, version — with measurements over time and hysteresis-controlled
 alerts to the administrators. AGPL-3.0-or-later, HumHub >= 1.19.
 
-**Status: 1.0.0 submitted to the Marketplace, 1.0.1 answers its review.** Schema, events, measurements
+**Status: 1.0.0 submitted to the Marketplace, 1.0.1 answers its review, 1.0.2 fixes the notifications.** Schema, events, measurements
 (`Sampler`), rounds (`Rounds`), checks and the alert state machine
 (`Checks`), delivery (`Alerts`, `notifications/`), live reading
 (`Status`, `StatusToken`, `Series`), administration page, status
@@ -111,6 +111,10 @@ MariaDB 11 and MySQL 8.4 (`tests/`, runner `tests/bin/run-humhub-tests.sh`,
   (`uploadsScanSeconds`): the daily round runs under the `cron-mutex` of
   the core, and a long scan looks like a dead cron. An unfinished scan is
   no measurement, never a partial size
+- `HealthAlert` serializes its own payload: the queue would drop it. The
+  instant queue of the tests does not serialize, so `AlertsTest` does it
+- In the console controllers `$this->module` is the application, not the
+  module: never write settings through it
 - English has no message file: it is the source language
 - `AGENTS.md`, `tests/bin/` and `resources/screenshots/it/` are not in the
   Marketplace package

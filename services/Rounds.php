@@ -40,22 +40,23 @@ class Rounds
     public const TOLERANCE_SECONDS = 30;
 
     /**
-     * The fast round, if its interval has passed.
+     * The fast round, if its interval has passed — or now, with $force (the
+     * console command). The mutex holds in both cases.
      *
      * @return bool whether the round ran
      */
-    public static function fast(?int $now = null): bool
+    public static function fast(?int $now = null, bool $force = false): bool
     {
         $now ??= time();
         $module = self::module();
-        if (!self::isDue($now)) {
+        if (!$force && !self::isDue($now)) {
             return false;
         }
 
-        return self::locked(function () use ($now, $module) {
+        return self::locked(function () use ($now, $module, $force) {
             // Checked again under the mutex: another process may have run
             // the round between the first check and the lock.
-            if (!self::isDue($now)) {
+            if (!$force && !self::isDue($now)) {
                 return false;
             }
             $module->settings->set('lastSampleAt', $now);
@@ -105,12 +106,19 @@ class Rounds
 
     /**
      * Runs $work under the mutex of the module, without waiting for it.
-     * Returns false when the mutex is taken; never throws.
+     * Returns false when the mutex is taken or the round failed; never
+     * throws, not even when the mutex itself fails (a lock backend that is
+     * down).
      */
     private static function locked(callable $work): bool
     {
-        $mutex = Yii::$app->mutex;
-        if (!$mutex->acquire(self::MUTEX)) {
+        try {
+            $mutex = Yii::$app->mutex;
+            if (!$mutex->acquire(self::MUTEX)) {
+                return false;
+            }
+        } catch (Throwable $e) {
+            Yii::error('The mutex of the round failed: ' . $e->getMessage(), 'system-health');
             return false;
         }
         try {

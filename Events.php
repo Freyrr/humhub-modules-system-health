@@ -82,7 +82,7 @@ class Events
 
     public static function onCronDailyRun(Event $event): void
     {
-        self::guard(function () use ($event) {
+        self::guard(function () {
             // Triggered by the core once a day inside "cron/run" (and by
             // "cron/daily" launched by hand): heavy measurements, daily
             // checks, purge — see Rounds::daily().

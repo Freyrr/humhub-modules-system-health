@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.2 (December 13, 2026)
+
+- The notifications in the bell say again which check it is and what
+  happened. The queue of HumHub dropped their content: every one read "is
+  failing", also when a check recovered. The mails were not affected. The
+  notifications already sent cannot be repaired: they now say only that the
+  state of a check changed;
+- `yii system-health/run` runs the round at once, as documented. It did
+  nothing when the last round was recent, and it left a row `lastSampleAt`
+  in the settings of HumHub: the update removes it;
+- a failure of the mutex is logged and no longer stops the console commands.
+
 ## 1.0.1 (December 12, 2026)
 
 Changes requested by the Marketplace review of 1.0.0.

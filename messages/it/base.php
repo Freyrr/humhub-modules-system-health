@@ -62,6 +62,7 @@ return [
     'Stuck jobs' => 'Job bloccati',
     'System Health' => 'System Health',
     'System Health: test mail' => 'System Health: mail di prova',
+    'System Health: the state of a check changed. Open the page to see it.' => 'System Health: lo stato di un controllo è cambiato. Apri la pagina per vederlo.',
     'System Health: {check} got worse' => 'System Health: {check} è peggiorato',
     'System Health: {check} is failing' => 'System Health: {check} è in errore',
     'System Health: {check} is still failing' => 'System Health: {check} è ancora in errore',
