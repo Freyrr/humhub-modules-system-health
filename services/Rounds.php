@@ -127,7 +127,13 @@ class Rounds
             Yii::error('Round failed: ' . $e->getMessage(), 'system-health');
             return false;
         } finally {
-            $mutex->release(self::MUTEX);
+            // The round is over, and its result stands: the database frees
+            // the lock on its own when the connection ends.
+            try {
+                $mutex->release(self::MUTEX);
+            } catch (Throwable $e) {
+                Yii::error('The mutex of the round could not be released: ' . $e->getMessage(), 'system-health');
+            }
         }
     }
 

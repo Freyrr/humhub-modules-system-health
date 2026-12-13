@@ -10,7 +10,8 @@
 - `yii system-health/run` runs the round at once, as documented. It did
   nothing when the last round was recent, and it left a row `lastSampleAt`
   in the settings of HumHub: the update removes it;
-- a failure of the mutex is logged and no longer stops the console commands.
+- a failure of the mutex, when a round takes it or releases it, is logged
+  and no longer stops the round.
 
 ## 1.0.1 (December 12, 2026)
 

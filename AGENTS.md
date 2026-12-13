@@ -111,8 +111,8 @@ MariaDB 11 and MySQL 8.4 (`tests/`, runner `tests/bin/run-humhub-tests.sh`,
   (`uploadsScanSeconds`): the daily round runs under the `cron-mutex` of
   the core, and a long scan looks like a dead cron. An unfinished scan is
   no measurement, never a partial size
-- `HealthAlert` serializes its own payload: the queue would drop it. The
-  instant queue of the tests does not serialize, so `AlertsTest` does it
+- `HealthAlert` serializes its own payload: every queue driver serializes
+  the job at the push, and the core keeps only source and originator
 - In the console controllers `$this->module` is the application, not the
   module: never write settings through it
 - English has no message file: it is the source language

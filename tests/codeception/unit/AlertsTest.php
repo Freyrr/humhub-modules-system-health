@@ -27,8 +27,10 @@ use yii\mutex\Mutex;
 class AlertsTest extends SystemHealthTestCase
 {
     /**
-     * The notification of an alert as a worker sends it: the instant queue
-     * of the tests does not serialize the jobs, the real ones do.
+     * The notification of an alert as a worker sends it. Every queue
+     * serializes the job when it is pushed (yii\queue\Queue::push()), also
+     * the instant one of the tests: here it is done by hand, so that the
+     * test shows the boundary where the facts were lost.
      */
     private function deliver(string $kind): Notification
     {
@@ -105,6 +107,32 @@ class AlertsTest extends SystemHealthTestCase
         $this->assertGreaterThan(0, (int)Check::find()->count());
         $this->assertGreaterThanOrEqual($now, (int)$this->module()->settings->getUncached('lastSampleAt'));
         $this->assertSame(0, (int)(new Query())->from('setting')->where(['name' => 'lastSampleAt', 'module_id' => 'base'])->count());
+    }
+
+    public function testARoundIsDoneAlsoWhenTheMutexCannotBeReleased(): void
+    {
+        // The connection to the database lost during the work: the release
+        // is the first query that notices.
+        $mutex = Yii::$app->get('mutex');
+        Yii::$app->set('mutex', new class extends Mutex {
+            // Or Yii tries the release again when the test process ends.
+            public $autoRelease = false;
+
+            protected function acquireLock($name, $timeout = 0)
+            {
+                return true;
+            }
+
+            protected function releaseLock($name)
+            {
+                throw new \RuntimeException('server has gone away');
+            }
+        });
+        try {
+            $this->assertTrue(Rounds::fast(null, true));
+        } finally {
+            Yii::$app->set('mutex', $mutex);
+        }
     }
 
     public function testABrokenMutexDoesNotThrow(): void
