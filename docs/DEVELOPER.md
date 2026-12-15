@@ -1,6 +1,6 @@
 # Developer documentation
 
-How the module works and why is in [DESIGN.md](DESIGN.md). This page is
+How the module works and why is in `DESIGN.md`. This page is
 about testing it and running it for development.
 
 The scripts named here are in the
@@ -27,10 +27,10 @@ database.
 |---|---|
 | `unit/AlertsTest` | The notification after the queue, the round started by hand |
 | `unit/MigrationTest` | Collation, engine and keys of the tables |
-| `unit/SamplerTest` | The measurements on the real database, the bookmark of the log, the time limit of the uploads scan |
+| `unit/SamplerTest` | The measurements on the real database, the bookmark of the log, the time limit of the uploads scan, the scan turned off |
 | `unit/StateMachineTest` | When an alert is sent, repeated and closed |
 | `unit/StatusTest` | Live cron checks, stale states, unknown cron, token of the endpoint |
-| `functional/AdminCest` | The page, the settings, the access rights (also of a user with only *See admin information*), the status endpoint |
+| `functional/AdminCest` | The page, the settings, the access rights (also of a user with only *See admin information*), the link "Configure", the status endpoint |
 
 ## Development environment
 

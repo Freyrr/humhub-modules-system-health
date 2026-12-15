@@ -6,7 +6,11 @@
 
 namespace humhub\modules\systemHealth;
 
+use humhub\modules\admin\permissions\ManageModules;
+use humhub\modules\admin\permissions\SeeAdminInformation;
+use Yii;
 use yii\helpers\Url;
+use yii\web\Application as WebApplication;
 
 /**
  * System Health module.
@@ -71,6 +75,8 @@ class Module extends \humhub\components\Module
      * run. The scan holds the cron of HumHub while it works: well below
      * $cronSilentMinutes, so a slow storage never looks like a dead cron.
      * A scan that does not finish gives no measurement, never a partial one.
+     * 0 turns the scan off in the cron: "yii system-health/daily", run by
+     * a cron job of its own, measures the uploads instead.
      */
     public int $uploadsScanSeconds = 60;
 
@@ -81,10 +87,23 @@ class Module extends \humhub\components\Module
     public int $flapThreshold = 2;
 
     /**
-     * @inheritdoc
+     * The settings, only for who can open them.
+     *
+     * The lists of modules show "Configure" to whoever manages the modules
+     * (ModuleInstalledActionButtons of the marketplace checks nothing
+     * more), but the settings need SeeAdminInformation and ManageModules
+     * (AdminController): a link that answers 403 is hidden instead. The
+     * page itself keeps its access: it shows the state of the server.
      */
     public function getConfigUrl()
     {
+        // Not Request::$isConsoleRequest: it says only that PHP runs from the
+        // command line, which the functional tests do too.
+        if (Yii::$app instanceof WebApplication
+            && !(Yii::$app->user->can(SeeAdminInformation::class) && Yii::$app->user->can(ManageModules::class))) {
+            return '';
+        }
+
         return Url::to(['/system-health/admin/settings']);
     }
 }

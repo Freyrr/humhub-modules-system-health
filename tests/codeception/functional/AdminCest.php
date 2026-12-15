@@ -9,6 +9,7 @@ namespace systemHealth\functional;
 use humhub\libs\BasePermission;
 use humhub\modules\admin\permissions\ManageModules;
 use humhub\modules\admin\permissions\SeeAdminInformation;
+use humhub\modules\marketplace\widgets\ModuleInstalledActionButtons;
 use humhub\modules\systemHealth\services\StatusToken;
 use humhub\modules\user\components\PermissionManager;
 use PHPUnit\Framework\Assert;
@@ -109,6 +110,34 @@ class AdminCest
         $I->amOnRoute('/system-health/admin/settings');
         $I->seeResponseCodeIs(200);
         $I->see('Send the alerts to the administrators');
+    }
+
+    public function testTheModulesListLinksTheSettingsOnlyForWhoCanOpenThem(FunctionalTester $I): void
+    {
+        $this->allow(ManageModules::class);
+        $I->amUser2();
+        $I->amOnRoute('/admin/module/list');
+        $I->seeResponseCodeIs(200);
+        $I->see('System Health');
+        $I->dontSeeElement('a[href*="system-health"][href*="settings"]');
+        // The tab "Installed" of the marketplace lists the modules known
+        // online, which the tests cannot reach: its card, drawn directly.
+        Assert::assertStringNotContainsString('settings', $this->installedCard());
+
+        $this->allow(SeeAdminInformation::class);
+        // One process for every request of the test: the permissions it has
+        // read are cached, where a real request starts afresh.
+        Yii::$app->user->getPermissionManager()->clear();
+        Yii::$app->runtimeCache->flush();
+        $I->amOnRoute('/admin/module/list');
+        Assert::assertStringContainsString('system-health', $this->installedCard());
+        Assert::assertStringContainsString('settings', $this->installedCard());
+    }
+
+    /** The buttons of the card of the module in the tab "Installed". */
+    private function installedCard(): string
+    {
+        return ModuleInstalledActionButtons::widget(['module' => Yii::$app->getModule('system-health')]);
     }
 
     /** Gives a permission to the group of User2 (Moderators). */

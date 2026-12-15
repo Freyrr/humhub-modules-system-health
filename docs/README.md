@@ -33,8 +33,8 @@ module measures them regularly, keeps the measurements and writes to you.
 
 ## Documentation
 
-- [Manual](MANUAL.md): the page, the alerts, the settings, the console
-- [Design](DESIGN.md): how the module works and why
-- [Developer documentation](DEVELOPER.md): tests and development environment
-- [Changelog](CHANGELOG.md)
-- [Licence](LICENCE.md): AGPL-3.0-or-later
+- Manual: the page, the alerts, the settings, the console
+- Design (`docs/DESIGN.md`): how the module works and why
+- Developer documentation: tests and development environment
+- Changelog
+- Licence: AGPL-3.0-or-later

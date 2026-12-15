@@ -332,6 +332,9 @@ class Checks
             $last = self::storageBaseline($now, SORT_DESC);
             if ($last === null || $last[0] < $now - self::GROWTH_CURRENT_HOURS * 3600) {
                 $seconds = self::module()->uploadsScanSeconds;
+                if ($seconds <= 0) {
+                    return [self::STATUS_UNKNOWN, Message::t('The scan of the uploads is off in the cron, and "yii system-health/daily" has not measured them in the last {hours} hours. Run it once a day in a cron job of its own.', ['hours' => self::GROWTH_CURRENT_HOURS]), ['seconds' => $seconds]];
+                }
                 return [self::STATUS_UNKNOWN, Message::t('The scan of the uploads did not finish within the {seconds} seconds it may take in the cron. Run "yii system-health/daily" once a day in a cron job of its own: it has no limit.', ['seconds' => $seconds]), ['seconds' => $seconds]];
             }
             $current = $last[1];

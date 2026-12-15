@@ -79,7 +79,9 @@ class Sampler
      * In the cron the scan of the uploads has a time limit
      * (Module::$uploadsScanSeconds). When it does not finish,
      * "storage.uploads" is present but empty in the result: the checks can
-     * say why the size is missing, and no row is stored.
+     * say why the size is missing, and no row is stored. A limit of 0 (or
+     * less) turns the scan off in the cron: the same empty result, without
+     * reading the disk.
      *
      * $uploads is a scan already made by the caller, as scanUploads()
      * returns it: the console makes it without a limit, before the round.
@@ -91,7 +93,8 @@ class Sampler
         self::collect($measured, 'db', fn() => self::measureDatabase());
         self::collect($measured, 'files', fn() => self::measureFiles());
         self::collect($measured, 'uploads', function () use (&$measured, $uploads) {
-            $rows = $uploads ?? self::scanUploads(self::module()->uploadsScanSeconds);
+            $seconds = self::module()->uploadsScanSeconds;
+            $rows = $uploads ?? ($seconds > 0 ? self::scanUploads($seconds) : null);
             if ($rows === null) {
                 $measured['storage.uploads'] = [];
             }

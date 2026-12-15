@@ -93,6 +93,7 @@ return [
     'The queue is consumed.' => 'La coda viene consumata.',
     'The right number depends on the size of the community: look at the chart of the queue for a few days first.' => 'Il numero giusto dipende dalle dimensioni della community: guarda prima per qualche giorno il grafico della coda.',
     'The scan of the uploads did not finish within the {seconds} seconds it may take in the cron. Run "yii system-health/daily" once a day in a cron job of its own: it has no limit.' => 'La scansione degli upload non è terminata entro i {seconds} secondi che può impiegare nel cron. Esegui "yii system-health/daily" una volta al giorno in un cron job separato: lì non c\'è limite.',
+    'The scan of the uploads is off in the cron, and "yii system-health/daily" has not measured them in the last {hours} hours. Run it once a day in a cron job of its own.' => 'La scansione degli upload è disattivata nel cron e "yii system-health/daily" non li ha misurati nelle ultime {hours} ore. Eseguilo una volta al giorno in un cron job separato.',
     'The sessions have not been measured yet.' => 'Le sessioni non sono ancora state misurate.',
     'The size measured at the start of the period is zero.' => 'La dimensione misurata all\'inizio del periodo è zero.',
     'The size of the database could not be measured today.' => 'Oggi non è stato possibile misurare la dimensione del database.',

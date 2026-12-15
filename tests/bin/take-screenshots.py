@@ -60,22 +60,14 @@ def check_language(driver, lang):
     return html, users, tabs
 
 
-def shoot(driver, out, charts=False):
+def shoot(driver, out):
     driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride', {
         'width': 1280, 'height': 900, 'deviceScaleFactor': 1, 'mobile': False,
     })
     time.sleep(0.5)
-    clip = {}
-    if charts:
-        # From the heading of the measurements to the end of the last chart,
-        # with the whole width of the panel: no chart is cut.
-        box = driver.execute_script('''
-            const charts = [...document.querySelectorAll('[id^="system-health-chart-"]')].map(e => e.getBoundingClientRect());
-            const panel = document.querySelector('.panel.system-health').getBoundingClientRect();
-            const head = document.querySelector('.btn-group a[aria-current]').closest('.d-flex').getBoundingClientRect();
-            return [panel.left + scrollX, head.top + scrollY - 16, panel.width, Math.max(...charts.map(c => c.bottom)) - head.top + 32];''')
-        clip = {'clip': {'x': box[0], 'y': box[1], 'width': box[2], 'height': box[3], 'scale': 1}}
-    png = driver.execute_cdp_cmd('Page.captureScreenshot', {'format': 'png', 'captureBeyondViewport': True, **clip})
+    # Every screenshot is the whole page, the charts too: the review of the
+    # Marketplace found a cropped section out of place next to the others.
+    png = driver.execute_cdp_cmd('Page.captureScreenshot', {'format': 'png', 'captureBeyondViewport': True})
     with open(out, 'wb') as fh:
         fh.write(base64.b64decode(png['data']))
     print(out)
@@ -113,7 +105,7 @@ def run(lang):
                     raise RuntimeError('No checks on the page')
             if name.startswith('charts') and not d.find_elements(By.CSS_SELECTOR, 'svg.system-health-chart'):
                 raise RuntimeError(f'No chart drawn: {d.current_url}')
-            shoot(d, str(cfg['out'] / f'{name}.png'), name.startswith('charts'))
+            shoot(d, str(cfg['out'] / f'{name}.png'))
     finally:
         d.quit()
 

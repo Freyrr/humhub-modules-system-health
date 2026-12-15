@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.3 (December 15, 2026)
+
+Suggestions of the Marketplace review of 1.0.2.
+
+- The link "Configure" in the lists of modules is shown only to users who
+  can open the settings (*See admin information* and *Manage modules*). A
+  user with only *Manage modules* got an error page;
+- `uploadsScanSeconds = 0` turns the scan of the uploads off in the cron,
+  for instances that run `yii system-health/daily` in a cron job of their
+  own. The check *Storage growth* says so when that job has not measured
+  the uploads for 36 hours. Documented in the manual;
+- the screenshot of the charts shows the whole page, like the other two;
+- the documentation has no links that do not work on the Marketplace.
+
 ## 1.0.2 (December 13, 2026)
 
 - The notifications in the bell say again which check it is and what
@@ -101,4 +115,4 @@ First version.
 - tests: Codeception unit and functional suites, runnable in Docker on
   MariaDB 11 or MySQL 8.4 (`DB_ENGINE=mysql`); the runner checks the
   install before running and never reuses incomplete containers;
-- design and documentation: [DESIGN.md](DESIGN.md), [MANUAL.md](MANUAL.md).
+- design and documentation: `DESIGN.md`, `MANUAL.md`.

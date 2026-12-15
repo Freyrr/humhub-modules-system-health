@@ -117,6 +117,11 @@ the scan has no limit. The limit can be changed in
 
 Keep it well below ten minutes: after that the cron counts as stopped.
 
+With `'uploadsScanSeconds' => 0` the cron does not scan the uploads at all.
+Use it together with the cron job of its own for
+`php yii system-health/daily`: the check *Storage growth* then uses the
+measurement of that job, and says so if it is more than 36 hours old.
+
 ## Console
 
 For your shell scripts and your own monitoring:

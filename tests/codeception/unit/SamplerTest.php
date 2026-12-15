@@ -63,7 +63,8 @@ class SamplerTest extends SystemHealthTestCase
     {
         $this->withUploads(function () {
             $now = time();
-            // No time at all: the scan stops at the first file.
+            // No time at all: the scan stops at the first directory.
+            $this->assertNull(Sampler::scanUploads(0));
             $this->module()->uploadsScanSeconds = 0;
             $measured = Sampler::sampleDaily($now);
             $this->assertSame([], $measured['storage.uploads']);
@@ -88,6 +89,25 @@ class SamplerTest extends SystemHealthTestCase
 
             // For a day and a half, not longer.
             $this->assertSame(Checks::STATUS_UNKNOWN, Checks::evaluateDaily($measured, $now + 86400)['storage.growth'][0]);
+        });
+    }
+
+    public function testTheScanCanBeOffInTheCron(): void
+    {
+        $this->withUploads(function () {
+            $now = time();
+            $this->module()->uploadsScanSeconds = 0;
+            // Not even opened: an unreadable directory would give [] too,
+            // but as "could not be measured".
+            $mount = Yii::$app->fs->getDataMountConfig();
+            $mount->path .= '/missing';
+            $measured = Sampler::sampleDaily($now);
+            $this->assertSame([], $measured['storage.uploads']);
+
+            [$status, $message] = Checks::evaluateDaily($measured, $now)['storage.growth'];
+            $this->assertSame(Checks::STATUS_UNKNOWN, $status);
+            $this->assertStringContainsString('is off in the cron', (string)$message);
+            $this->assertStringContainsString('system-health/daily', (string)$message);
         });
     }
 

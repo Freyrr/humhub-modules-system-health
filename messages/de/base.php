@@ -93,6 +93,7 @@ return [
     'The queue is consumed.' => 'Die Warteschlange wird abgearbeitet.',
     'The right number depends on the size of the community: look at the chart of the queue for a few days first.' => 'Der richtige Wert hängt von der Größe der Community ab: Beobachte zuerst einige Tage das Diagramm der Warteschlange.',
     'The scan of the uploads did not finish within the {seconds} seconds it may take in the cron. Run "yii system-health/daily" once a day in a cron job of its own: it has no limit.' => 'Der Scan der Uploads wurde nicht innerhalb der {seconds} Sekunden fertig, die er im Cron dauern darf. Führen Sie "yii system-health/daily" einmal täglich in einem eigenen Cronjob aus: Dort gibt es kein Limit.',
+    'The scan of the uploads is off in the cron, and "yii system-health/daily" has not measured them in the last {hours} hours. Run it once a day in a cron job of its own.' => 'Der Scan der Uploads ist im Cron ausgeschaltet, und "yii system-health/daily" hat sie in den letzten {hours} Stunden nicht gemessen. Führen Sie es einmal täglich in einem eigenen Cronjob aus.',
     'The sessions have not been measured yet.' => 'Die Sitzungen wurden noch nicht gemessen.',
     'The size measured at the start of the period is zero.' => 'Die zu Beginn des Zeitraums gemessene Größe ist null.',
     'The size of the database could not be measured today.' => 'Die Größe der Datenbank konnte heute nicht gemessen werden.',

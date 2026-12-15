@@ -11,7 +11,7 @@ operational monitoring of the instance — cron, queue, errors, storage
 growth, version — with measurements over time and hysteresis-controlled
 alerts to the administrators. AGPL-3.0-or-later, HumHub >= 1.19.
 
-**Status: 1.0.0 submitted to the Marketplace, 1.0.1 answers its review, 1.0.2 fixes the notifications.** Schema, events, measurements
+**Status: 1.0.0 submitted to the Marketplace, 1.0.1 answers its review, 1.0.2 fixes the notifications, 1.0.3 the suggestions of its review.** Schema, events, measurements
 (`Sampler`), rounds (`Rounds`), checks and the alert state machine
 (`Checks`), delivery (`Alerts`, `notifications/`), live reading
 (`Status`, `StatusToken`, `Series`), administration page, status
@@ -115,6 +115,11 @@ MariaDB 11 and MySQL 8.4 (`tests/`, runner `tests/bin/run-humhub-tests.sh`,
   the job at the push, and the core keeps only source and originator
 - In the console controllers `$this->module` is the application, not the
   module: never write settings through it
+- `Module::getConfigUrl()` is empty for users who cannot open the
+  settings: the marketplace shows "Configure" to anyone with
+  `ManageModules`
+- The Marketplace renders `docs/` without relative links: the docs name
+  the other files as text, never as links
 - English has no message file: it is the source language
 - `AGENTS.md`, `tests/bin/` and `resources/screenshots/it/` are not in the
   Marketplace package

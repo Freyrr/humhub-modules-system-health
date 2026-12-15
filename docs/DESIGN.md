@@ -116,7 +116,9 @@ false "the cron has not run". So the scan has a time limit in the cron
   than 36 hours old; without one it is "unknown" and says what to do;
 - `yii system-health/daily` scans without a limit, before taking the mutex
   of the module, so the fast rounds go on meanwhile. A large instance runs
-  it once a day from a cron job of its own.
+  it once a day from a cron job of its own;
+- a limit of 0 turns the scan off in the cron, for an instance that
+  always runs that job: the check then says when the job is missing.
 
 A queue job would hide the cost from the cron too, but pushing it writes in
 the `queue` table of the core, and the measurement would depend on the queue
