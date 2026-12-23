@@ -11,6 +11,7 @@ use humhub\modules\notification\models\Notification;
 use humhub\modules\systemHealth\commands\HealthController;
 use humhub\modules\systemHealth\models\Check;
 use humhub\modules\systemHealth\notifications\HealthAlert;
+use humhub\modules\systemHealth\services\Alerts;
 use humhub\modules\systemHealth\services\Checks;
 use humhub\modules\systemHealth\services\Message;
 use humhub\modules\systemHealth\services\Rounds;
@@ -81,6 +82,25 @@ class AlertsTest extends SystemHealthTestCase
         $this->assertStringNotContainsString('is failing', $html);
         $this->assertStringContainsString('System Health', $html);
         $this->assertStringNotContainsString('is failing', (new HealthAlert())->getMailSubject());
+    }
+
+    /**
+     * The mail is sent by the cron, with the language and the time zone of
+     * the cron: the date must be written as its reader knows it.
+     */
+    public function testTheMailHasTheDateOfItsReader(): void
+    {
+        $formatter = Yii::$app->formatter;
+        $before = [Yii::$app->language, $formatter->locale, $formatter->timeZone];
+        foreach (Alerts::recipients() as $admin) {
+            $admin->updateAttributes(['language' => 'it', 'time_zone' => 'Asia/Tokyo']);
+        }
+        $now = strtotime('2026-08-15 12:00:00 UTC');
+        Checks::updateState('queue.stuck', Checks::STATUS_ERROR, 'stuck', [], $now);
+
+        $body = (string)$this->getYiiModule()->grabLastSentEmail()->getSymfonyEmail()->getHtmlBody();
+        $this->assertStringContainsString('15 ago 2026, 21:00:00', $body);
+        $this->assertSame($before, [Yii::$app->language, $formatter->locale, $formatter->timeZone]);
     }
 
     public function testARoundByHandRunsAtOnceAndWritesNothingInTheCore(): void

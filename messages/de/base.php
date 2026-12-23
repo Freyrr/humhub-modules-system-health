@@ -42,6 +42,7 @@ return [
     'No job is stuck.' => 'Kein Job hängt.',
     'No measurement in this period.' => 'Keine Messung in diesem Zeitraum.',
     'No measurement of the errors in the last 24 hours.' => 'Keine Messung der Fehler in den letzten 24 Stunden.',
+    'No measurement of the sessions in the last 24 hours.' => 'Keine Messung der Sitzungen in den letzten 24 Stunden.',
     'No token yet: generate one to use the endpoint.' => 'Noch kein Token: Erzeuge eines, um den Endpunkt zu nutzen.',
     'Not applicable: the queue driver {driver} runs the jobs at once, there is no queue to watch.' => 'Nicht anwendbar: Der Warteschlangentreiber {driver} führt die Jobs sofort aus, es gibt keine Warteschlange zu überwachen.',
     'Not enough history yet: the growth needs {days} days of measurements.' => 'Noch nicht genug Verlauf: Das Wachstum braucht {days} Tage an Messungen.',

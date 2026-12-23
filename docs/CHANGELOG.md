@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- "Last alert" on the page shows only alerts that were sent. A new version of
+  HumHub, or a failure seen while the alerts were silenced, had a date
+  although nobody was told;
+- when the alerts are enabled again, a failure still going on is told at the
+  next round, and the end of a failure nobody was told of is not announced;
+- *Expired sessions* says "unknown" when the sessions have not been measured
+  for 24 hours: it kept saying "ok" on the last numbers it had;
+- *Storage growth* works with the shortest retention (7 days): it could stay
+  "unknown" for ever;
+- the date in the mail of an alert is in the language and the time zone of
+  its reader, not in those of the server.
+
 ## 1.0.3 (December 15, 2026)
 
 Suggestions of the Marketplace review of 1.0.2.

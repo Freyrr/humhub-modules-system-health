@@ -6,6 +6,7 @@
 
 namespace humhub\modules\systemHealth\services;
 
+use DateTimeZone;
 use humhub\helpers\Html;
 use humhub\modules\systemHealth\models\Check;
 use humhub\modules\systemHealth\notifications\HealthAlert;
@@ -146,11 +147,17 @@ class Alerts
     private static function mail(string $kind, Check $check, array $recipients): int
     {
         $sent = 0;
+        $formatter = Yii::$app->formatter;
         $appLanguage = Yii::$app->language;
+        $appLocale = $formatter->locale;
+        $appTimeZone = $formatter->timeZone;
         foreach ($recipients as $user) {
             // Each administrator reads the alert in their own language, as
-            // the mails of HumHub do.
+            // the mails of HumHub do, and the dates in their own time zone.
+            // Not I18N::setUserLocale(): it may write in the "user" table.
             Yii::$app->language = $user->language ?: $appLanguage;
+            $formatter->locale = $user->language ?: $appLocale;
+            $formatter->timeZone = self::timeZone($user) ?? $appTimeZone;
             try {
                 $subject = self::subject($kind, $check->check_id);
                 $body = implode('<br>', array_map([Html::class, 'encode'], self::lines($kind, $check)));
@@ -166,8 +173,23 @@ class Alerts
                 Yii::error('Alert mail to user ' . $user->id . ' failed: ' . $e->getMessage(), 'system-health');
             } finally {
                 Yii::$app->language = $appLanguage;
+                $formatter->locale = $appLocale;
+                $formatter->timeZone = $appTimeZone;
             }
         }
         return $sent;
+    }
+
+    /**
+     * The time zone of a user, or null when it is missing or this server
+     * does not know it (an old name such as "Europe/Kiev").
+     */
+    private static function timeZone(User $user): ?string
+    {
+        try {
+            return empty($user->time_zone) ? null : (new DateTimeZone($user->time_zone))->getName();
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

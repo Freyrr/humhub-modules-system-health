@@ -291,7 +291,9 @@ value against the threshold — and a link to the page. No drama: a good
 alert is boring and precise.
 
 `alertsEnabled = 0` silences both channels; the page and the endpoint
-keep working. `humhub.version` never alerts: the core already notifies
+keep working. The state machine goes on, but `notified_at` is written only
+for an alert that was sent: enabled again, a failure nobody was told of is
+told at the next round as one that goes on, and its end is not announced. `humhub.version` never alerts: the core already notifies
 the administrators of a new version (`CheckForNewVersion`), a second
 alert would be noise.
 

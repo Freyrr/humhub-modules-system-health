@@ -107,6 +107,16 @@ class Checks
     /** …and more than this many times the valid ones. */
     public const SESSIONS_EXPIRED_RATIO = 10;
 
+    /**
+     * Tolerance on GROWTH_MIN_DAYS. The daily round never runs at the same
+     * second, and the clock changes twice a year: with a retention of seven
+     * days, the sample of seven days ago is the only one that can serve.
+     */
+    public const GROWTH_TOLERANCE_SECONDS = 7200;
+
+    /** sessions.gc says "unknown" when the last measurement is older than this. */
+    public const SESSIONS_MAX_HOURS = 24;
+
     /** errors.rate below the thresholds says "unknown" with less history than this. */
     public const ERRORS_MIN_HOURS = 20;
 
@@ -166,7 +176,7 @@ class Checks
         return [
             'errors.rate' => self::guarded(fn() => self::errorsRate($now)),
             'storage.growth' => self::guarded(fn() => self::storageGrowth($measured, $now)),
-            'sessions.gc' => self::guarded(fn() => self::sessionsGc()),
+            'sessions.gc' => self::guarded(fn() => self::sessionsGc($now)),
             'db.size' => self::guarded(fn() => self::dbSize($measured)),
             'humhub.version' => self::guarded(fn() => self::humhubVersion()),
         ];
@@ -343,7 +353,7 @@ class Checks
         }
 
         $base = self::storageBaseline($now - 30 * 86400, SORT_DESC)
-            ?? self::storageBaseline($now - self::GROWTH_MIN_DAYS * 86400, SORT_ASC);
+            ?? self::storageBaseline($now - self::GROWTH_MIN_DAYS * 86400 + self::GROWTH_TOLERANCE_SECONDS, SORT_ASC);
         if ($base === null) {
             return [self::STATUS_UNKNOWN, Message::t('Not enough history yet: the growth needs {days} days of measurements.', ['days' => self::GROWTH_MIN_DAYS]), ['current' => $current]];
         }
@@ -395,11 +405,16 @@ class Checks
      * does not run (PHP session.gc_probability set to 0, as some
      * distributions do, with no system job in its place).
      */
-    private static function sessionsGc(): array
+    private static function sessionsGc(int $now): array
     {
         $last = (new Query())->from('system_health_sample')->where(['metric' => 'sessions.expired'])->max('sampled_at');
         if ($last === null) {
             return [self::STATUS_UNKNOWN, Message::t('The sessions have not been measured yet.'), []];
+        }
+        if ((int)strtotime($last) < $now - self::SESSIONS_MAX_HOURS * 3600) {
+            // The measurement stopped working: an old number would say "ok"
+            // for as long as the samples are kept.
+            return [self::STATUS_UNKNOWN, Message::t('No measurement of the sessions in the last 24 hours.'), []];
         }
         $values = (new Query())
             ->select(['value', 'metric'])
@@ -583,6 +598,8 @@ class Checks
             }
 
             $now ??= time();
+            $notifiedAt = $row->notified_at;
+            $silent = in_array($check, self::SILENT_CHECKS, true);
             [$state, $alert] = self::transition(
                 self::stateOf($row),
                 $status,
@@ -596,6 +613,12 @@ class Checks
             $row->failing_since = self::toDate($state['failing_since']);
             $row->notified_at = self::toDate($state['notified_at']);
             $row->notified_status = $state['notified_status'];
+            if ($alert !== null && ($silent || (int)$module->settings->get('alertsEnabled', 1) !== 1)) {
+                // Not sent: the page must not show the date of an alert that
+                // nobody received. The one sent before the silence stays.
+                $alert = null;
+                $row->notified_at = $silent || $status === self::STATUS_OK ? null : $notifiedAt;
+            }
             $row->last_ok_at = self::toDate($state['last_ok_at']);
             $row->last_run_at = self::toDate($now);
             // The text in the source language as a fallback (CSV, console,
@@ -616,8 +639,7 @@ class Checks
             // Silenced alerts still move the machine: when the alerts are
             // enabled again, an old failure is not announced as new — the
             // reminder will tell it, if it is still there.
-            if ($alert !== null && !in_array($check, self::SILENT_CHECKS, true)
-                && (int)$module->settings->get('alertsEnabled', 1) === 1) {
+            if ($alert !== null) {
                 Alerts::send($alert, $row);
             }
 
@@ -667,7 +689,9 @@ class Checks
         }
 
         if ($status === self::STATUS_OK) {
-            $alert = $state['notified_status'] > 0 ? self::ALERT_RECOVERED : null;
+            // A failure seen while the alerts were silenced has no date:
+            // nobody was told of it, and its end is no news.
+            $alert = $state['notified_status'] > 0 && $state['notified_at'] !== null ? self::ALERT_RECOVERED : null;
             $state['consecutive_failures'] = 0;
             $state['failing_since'] = null;
             $state['notified_at'] = null;

@@ -193,6 +193,32 @@ class SamplerTest extends SystemHealthTestCase
         $this->assertSame(1, $measured['sessions.expired']['']);
     }
 
+    public function testOldSessionsAreNotTheStateOfToday(): void
+    {
+        $now = time();
+        foreach (['sessions.valid', 'sessions.expired'] as $metric) {
+            $this->sample($now - 3600, $metric, '', 5);
+        }
+        $this->assertSame(Checks::STATUS_OK, Checks::evaluateDaily([], $now)['sessions.gc'][0]);
+        // The measurement stopped working: "ok" would be about the past.
+        $this->assertSame(Checks::STATUS_UNKNOWN, Checks::evaluateDaily([], $now + 2 * 86400)['sessions.gc'][0]);
+    }
+
+    /**
+     * With the shortest retention the only sample old enough is the one of
+     * seven days ago, taken some seconds earlier or later than now.
+     */
+    public function testTheGrowthWorksWithTheShortestRetention(): void
+    {
+        $now = time();
+        foreach (['db.size', 'storage.uploads'] as $metric) {
+            $this->sample($now - 7 * 86400 + 60, $metric, 'total', 1000);
+        }
+        $measured = ['db.size' => ['total' => 1000], 'storage.uploads' => ['total' => 1000]];
+        $this->assertSame(Checks::STATUS_OK, Checks::evaluateDaily($measured, $now)['storage.growth'][0]);
+        $this->assertSame(Checks::STATUS_UNKNOWN, Checks::evaluateDaily($measured, $now - 86400)['storage.growth'][0]);
+    }
+
     public function testTheInstantQueueOfTheTestsIsNotApplicable(): void
     {
         // The tests run the jobs at once (driver Instant): there is no

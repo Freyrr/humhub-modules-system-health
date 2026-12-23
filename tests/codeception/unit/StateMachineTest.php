@@ -60,6 +60,38 @@ class StateMachineTest extends SystemHealthTestCase
         $this->assertMailSent(0);
     }
 
+    /**
+     * "Last alert" on the page is the date of an alert that was sent.
+     */
+    public function testAnAlertNotSentHasNoDate(): void
+    {
+        $now = 1_800_000_000;
+        $admins = count(Alerts::recipients());
+
+        $this->assertNull(Checks::updateState('humhub.version', Checks::STATUS_WARNING, 'new version', [], $now));
+        $this->assertNull(Check::findOne('humhub.version')->notified_at);
+
+        $this->module()->settings->set('alertsEnabled', 0);
+        foreach (['queue.stuck', 'queue.consuming'] as $check) {
+            $this->assertNull(Checks::updateState($check, Checks::STATUS_ERROR, 'stuck', [], $now));
+            $this->assertNull(Check::findOne($check)->notified_at);
+        }
+
+        // Enabled again: a recovery of what nobody was told is no news, an
+        // old failure is told as one that goes on.
+        $this->module()->settings->set('alertsEnabled', 1);
+        $this->assertNull(Checks::updateState('queue.stuck', Checks::STATUS_OK, 'fine', [], $now + 900));
+        $this->assertMailSent(0);
+        $this->assertSame(Checks::ALERT_REMINDER, Checks::updateState('queue.consuming', Checks::STATUS_ERROR, 'stuck', [], $now + 900));
+        $this->assertMailSent($admins);
+        $this->assertSame($now + 900, strtotime(Check::findOne('queue.consuming')->notified_at));
+
+        // Told, then silenced: the date of the alert that was sent stays.
+        $this->module()->settings->set('alertsEnabled', 0);
+        $this->assertNull(Checks::updateState('queue.consuming', Checks::STATUS_ERROR, 'stuck', [], $now + 5 * 86400));
+        $this->assertSame($now + 900, strtotime(Check::findOne('queue.consuming')->notified_at));
+    }
+
     public function testUnknownNeitherHealsNorAlerts(): void
     {
         $now = 1_800_000_000;

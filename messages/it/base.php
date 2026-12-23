@@ -42,6 +42,7 @@ return [
     'No job is stuck.' => 'Nessun job bloccato.',
     'No measurement in this period.' => 'Nessuna misura in questo periodo.',
     'No measurement of the errors in the last 24 hours.' => 'Nessuna misura degli errori nelle ultime 24 ore.',
+    'No measurement of the sessions in the last 24 hours.' => 'Nessuna misura delle sessioni nelle ultime 24 ore.',
     'No token yet: generate one to use the endpoint.' => 'Nessun token: generane uno per usare l\'endpoint.',
     'Not applicable: the queue driver {driver} runs the jobs at once, there is no queue to watch.' => 'Non applicabile: il driver della coda {driver} esegue i job subito, non c\'è una coda da controllare.',
     'Not enough history yet: the growth needs {days} days of measurements.' => 'Storico ancora insufficiente: la crescita richiede {days} giorni di misure.',
