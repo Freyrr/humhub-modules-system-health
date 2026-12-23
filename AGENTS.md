@@ -133,6 +133,13 @@ MariaDB 11 and MySQL 8.4 (`tests/`, runner `tests/bin/run-humhub-tests.sh`,
 - Tests: `bash tests/bin/run-humhub-tests.sh unit|functional [--keep]`,
   `DB_ENGINE=mysql` for MySQL 8.4 — **run only one suite at a time**,
   parallel runs share the same database and produce false errors
+- **Before a release**: `bash tests/bin/run-upgrade-test.sh`, on both
+  databases — the published versions are in production, and a release that
+  cannot update them is broken. A new migration or setting gets its check in
+  `tests/bin/UpgradeTestController.php`
+- **For a new HumHub**: `HUMHUB_IMAGE=… run-humhub-tests.sh compatibility`
+  first (see `docs/DEVELOPER.md`). A new table or column of the core used by
+  the module goes in `CoreCompatibilityTest::COLUMNS`
 - **Every test failing with the same setup error** (a missing table such as
   `live`, a fixture that cannot load) is the setup, not the code: run again
   before debugging. The runner waits for the database over TCP, checks the

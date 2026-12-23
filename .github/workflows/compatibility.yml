@@ -1,0 +1,81 @@
+name: Compatibility
+
+# The tests on a real HumHub. On every change with the released version;
+# once a week also with the next 1.19.x, so that a change of the core (a
+# table, a class, a signature) is known before the release that brings it.
+#
+# HumHub 1.20 (experimental-nightly) only when started by hand: the module
+# does not support it yet, its notifications have to be rewritten first.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      images: ${{ steps.pick.outputs.images }}
+    steps:
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo 'images=["stable","stable-nightly","experimental-nightly"]' >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = schedule ]; then
+            echo 'images=["stable","stable-nightly"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'images=["stable"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  suites:
+    name: Tests (HumHub ${{ matrix.image }}, ${{ matrix.engine }})
+    needs: versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.versions.outputs.images) }}
+        engine: [mariadb, mysql]
+    env:
+      HUMHUB_IMAGE: humhub/humhub:${{ matrix.image }}
+      DB_ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: What the module needs from HumHub
+        run: bash tests/bin/run-humhub-tests.sh compatibility --keep
+      - name: Unit
+        if: ${{ !cancelled() }}
+        run: bash tests/bin/run-humhub-tests.sh unit --keep
+      - name: Functional
+        if: ${{ !cancelled() }}
+        run: bash tests/bin/run-humhub-tests.sh functional --keep
+
+  upgrade:
+    name: Update from the published versions (HumHub ${{ matrix.image }}, ${{ matrix.engine }})
+    needs: versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.versions.outputs.images) }}
+        engine: [mariadb, mysql]
+    env:
+      HUMHUB_FROM_IMAGE: humhub/humhub:stable
+      HUMHUB_IMAGE: humhub/humhub:${{ matrix.image }}
+      DB_ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The published versions are the tags.
+          fetch-depth: 0
+      - run: bash tests/bin/run-upgrade-test.sh
