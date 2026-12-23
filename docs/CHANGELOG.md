@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.4 (December 23, 2026)
 
 - "Last alert" on the page shows only alerts that were sent. A new version of
   HumHub, or a failure seen while the alerts were silenced, had a date

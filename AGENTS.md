@@ -11,7 +11,7 @@ operational monitoring of the instance — cron, queue, errors, storage
 growth, version — with measurements over time and hysteresis-controlled
 alerts to the administrators. AGPL-3.0-or-later, HumHub >= 1.19.
 
-**Status: 1.0.0 submitted to the Marketplace, 1.0.1 answers its review, 1.0.2 fixes the notifications, 1.0.3 the suggestions of its review.** Schema, events, measurements
+**Status: 1.0.0 submitted to the Marketplace, 1.0.1 answers its review, 1.0.2 fixes the notifications, 1.0.3 the suggestions of its review, 1.0.4 fixes what an own review found.** Schema, events, measurements
 (`Sampler`), rounds (`Rounds`), checks and the alert state machine
 (`Checks`), delivery (`Alerts`, `notifications/`), live reading
 (`Status`, `StatusToken`, `Series`), administration page, status
