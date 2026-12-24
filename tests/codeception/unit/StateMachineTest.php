@@ -92,6 +92,48 @@ class StateMachineTest extends SystemHealthTestCase
         $this->assertSame($now + 900, strtotime(Check::findOne('queue.consuming')->notified_at));
     }
 
+    /**
+     * Told as a warning, an error during the silence: nobody knows of the
+     * error, so it does not wait for the reminder.
+     */
+    public function testAFailureThatGotWorseInTheSilenceIsToldAfterIt(): void
+    {
+        $now = 1_800_000_000;
+        $admins = count(Alerts::recipients());
+        $this->assertSame(Checks::ALERT_FAILING, Checks::updateState('errors.rate', Checks::STATUS_WARNING, 'some', [], $now));
+
+        $this->module()->settings->set('alertsEnabled', 0);
+        foreach ([900, 1800] as $later) {
+            $this->assertNull(Checks::updateState('errors.rate', Checks::STATUS_ERROR, 'many', [], $now + $later));
+        }
+        $check = Check::findOne('errors.rate');
+        $this->assertSame(Checks::STATUS_WARNING, (int)$check->notified_status);
+        $this->assertSame($now, strtotime($check->notified_at));
+        $this->assertMailSent($admins);
+
+        $this->module()->settings->set('alertsEnabled', 1);
+        $this->assertSame(Checks::ALERT_WORSE, Checks::updateState('errors.rate', Checks::STATUS_ERROR, 'many', [], $now + 2700));
+        $this->assertMailSent($admins * 2);
+        // Once.
+        $this->assertNull(Checks::updateState('errors.rate', Checks::STATUS_ERROR, 'many', [], $now + 3600));
+        $this->assertMailSent($admins * 2);
+    }
+
+    /**
+     * Worse and back during the silence: what was told is still true.
+     */
+    public function testAFailureBackToWhatWasToldIsNoNews(): void
+    {
+        $now = 1_800_000_000;
+        Checks::updateState('errors.rate', Checks::STATUS_WARNING, 'some', [], $now);
+        $this->module()->settings->set('alertsEnabled', 0);
+        Checks::updateState('errors.rate', Checks::STATUS_ERROR, 'many', [], $now + 900);
+        Checks::updateState('errors.rate', Checks::STATUS_WARNING, 'some', [], $now + 1800);
+        $this->module()->settings->set('alertsEnabled', 1);
+        $this->assertNull(Checks::updateState('errors.rate', Checks::STATUS_WARNING, 'some', [], $now + 2700));
+        $this->assertSame(Checks::ALERT_REMINDER, Checks::updateState('errors.rate', Checks::STATUS_WARNING, 'some', [], $now + 86400));
+    }
+
     public function testUnknownNeitherHealsNorAlerts(): void
     {
         $now = 1_800_000_000;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.5 (December 24, 2026)
+
+Observation of the Marketplace review of 1.0.4.
+
+- A failure that got worse (from warning to error) while the alerts were
+  silenced is told at the first round after they are enabled again. It
+  waited for the next reminder, up to a day later.
+
 ## 1.0.4 (December 23, 2026)
 
 - "Last alert" on the page shows only alerts that were sent. A new version of

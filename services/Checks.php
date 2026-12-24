@@ -599,6 +599,7 @@ class Checks
 
             $now ??= time();
             $notifiedAt = $row->notified_at;
+            $notifiedStatus = (int)$row->notified_status;
             $silent = in_array($check, self::SILENT_CHECKS, true);
             [$state, $alert] = self::transition(
                 self::stateOf($row),
@@ -615,9 +616,15 @@ class Checks
             $row->notified_status = $state['notified_status'];
             if ($alert !== null && ($silent || (int)$module->settings->get('alertsEnabled', 1) !== 1)) {
                 // Not sent: the page must not show the date of an alert that
-                // nobody received. The one sent before the silence stays.
+                // nobody received. The one sent before the silence stays, with
+                // the status it told: a failure that got worse meanwhile is
+                // told at the first round after the silence, not at the next
+                // reminder.
                 $alert = null;
                 $row->notified_at = $silent || $status === self::STATUS_OK ? null : $notifiedAt;
+                if ($row->notified_at !== null) {
+                    $row->notified_status = $notifiedStatus;
+                }
             }
             $row->last_ok_at = self::toDate($state['last_ok_at']);
             $row->last_run_at = self::toDate($now);
