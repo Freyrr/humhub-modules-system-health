@@ -22,6 +22,9 @@ class StatusToken
     public const SETTING_HASH = 'statusTokenHash';
     public const SETTING_ENABLED = 'statusEndpointEnabled';
 
+    /** The request header that may carry the token instead of the address. */
+    public const HEADER = 'X-System-Health-Token';
+
     /**
      * Generates a new token, stores its hash and returns it — the only
      * moment it exists in clear.

@@ -6,6 +6,7 @@
 
 namespace systemHealth\unit;
 
+use humhub\commands\CronController;
 use humhub\modules\file\models\File;
 use humhub\modules\queue\driver\MySQL as MySQLQueue;
 use humhub\modules\systemHealth\models\Check;
@@ -226,6 +227,42 @@ class CoreCompatibilityTest extends SystemHealthTestCase
             $this->assertSame([], array_diff($unknown, ['humhub.version']), 'Checks that do not see.');
             $this->assertSame([], array_diff(['queue.depth', 'queue.stuck', 'queue.consuming', 'errors.rate',
                 'storage.growth', 'sessions.gc', 'db.size'], Check::find()->select('check_id')->column()));
+        });
+    }
+
+    /**
+     * The two events of the cron in config.php, through a real controller of
+     * the core. A constant renamed fails at the loading, but an event the core
+     * stops triggering, or triggers with another shape, fails nowhere: the
+     * module just stops measuring — and the staleness it reports is then
+     * the only alarm. The entry of the admin menu is in functional/AdminCest.
+     *
+     * "cron/run" ends with afterAction() of the controller, the method of Yii
+     * that triggers EVENT_AFTER_ACTION with the action: createAction() also
+     * says that the action "run" still exists.
+     */
+    public function testTheRunOfTheCronRunsTheFastRound(): void
+    {
+        $this->withMySQLQueue(function () {
+            $cron = new CronController('cron', Yii::$app);
+            $action = $cron->createAction('run');
+            $this->assertNotNull($action, 'CronController has no action "run" any more.');
+            $this->assertSame(0, (int)$this->module()->settings->getUncached('lastSampleAt', 0));
+            $cron->afterAction($action, null);
+            $this->assertGreaterThan(0, (int)$this->module()->settings->getUncached('lastSampleAt', 0), 'The run of the cron ran no round.');
+        });
+    }
+
+    /**
+     * Triggered by a controller of the cron, as "cron/run" does: the other
+     * handlers of the core write to its output.
+     */
+    public function testTheDailyRunOfTheCronRunsTheDailyRound(): void
+    {
+        $this->withMySQLQueue(function () {
+            $this->assertSame(0, (int)$this->module()->settings->getUncached('lastPurgeAt', 0));
+            (new CronController('cron', Yii::$app))->trigger(CronController::EVENT_ON_DAILY_RUN);
+            $this->assertGreaterThan(0, (int)$this->module()->settings->getUncached('lastPurgeAt', 0), 'The daily run of the cron ran no round.');
         });
     }
 

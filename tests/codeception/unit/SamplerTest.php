@@ -8,6 +8,7 @@ namespace systemHealth\unit;
 
 use humhub\modules\systemHealth\services\Checks;
 use humhub\modules\systemHealth\services\Sampler;
+use humhub\modules\systemHealth\services\Series;
 use systemHealth\SystemHealthTestCase;
 use Yii;
 use yii\db\Query;
@@ -217,6 +218,62 @@ class SamplerTest extends SystemHealthTestCase
         $measured = ['db.size' => ['total' => 1000], 'storage.uploads' => ['total' => 1000]];
         $this->assertSame(Checks::STATUS_OK, Checks::evaluateDaily($measured, $now)['storage.growth'][0]);
         $this->assertSame(Checks::STATUS_UNKNOWN, Checks::evaluateDaily($measured, $now - 86400)['storage.growth'][0]);
+    }
+
+    /**
+     * The same ratio is noise on a young community and news on a large one.
+     */
+    public function testAFastGrowthOfASmallInstanceIsNoWarning(): void
+    {
+        $now = time();
+        $mb = 1048576;
+        foreach ([[20, 23, Checks::STATUS_OK, 'still small'], [50000, 56500, Checks::STATUS_WARNING, 'grow by 56 %']] as [$from, $to, $expected, $text]) {
+            Yii::$app->db->createCommand()->delete('system_health_sample')->execute();
+            $this->sample($now - 7 * 86400, 'db.size', 'total', $from * $mb);
+            $this->sample($now - 7 * 86400, 'storage.uploads', 'total', 0);
+            [$status, $message] = Checks::evaluateDaily(['db.size' => ['total' => $to * $mb], 'storage.uploads' => ['total' => 0]], $now)['storage.growth'];
+            $this->assertSame($expected, $status);
+            $this->assertStringContainsString($text, (string)$message);
+        }
+    }
+
+    public function testABurstOfErrorsIsSeenByTheNextRound(): void
+    {
+        $now = time();
+        $this->assertSame(Checks::STATUS_UNKNOWN, Checks::evaluateFast([], $now)['errors.rate'][0]);
+        $this->sample($now, 'errors.count', 'error', 5000);
+        $this->assertSame(Checks::STATUS_ERROR, Checks::evaluateFast([], $now)['errors.rate'][0]);
+        $this->assertArrayNotHasKey('errors.rate', Checks::evaluateDaily([], $now));
+    }
+
+    public function testTheBreakdownComparesWithAMonthBefore(): void
+    {
+        $this->assertNull(Series::breakdown('db.size'));
+
+        $now = time();
+        $this->sample($now, 'db.size', 'total', 900);
+        foreach (['log' => 500, 'message' => 300, 'new_table' => 100] as $table => $size) {
+            $this->sample($now, 'db.size', $table, $size);
+        }
+        $this->sample($now - 3 * 86400, 'db.size', 'total', 800);
+        $this->assertNull(Series::breakdown('db.size')['before'], 'Three days are too short.');
+
+        foreach ([20 => 100, 31 => 200, 40 => 1] as $days => $size) {
+            $this->sample($now - $days * 86400, 'db.size', 'total', $size);
+            $this->sample($now - $days * 86400, 'db.size', 'log', $size);
+            $this->sample($now - $days * 86400, 'db.size', 'message', 350);
+        }
+        $breakdown = Series::breakdown('db.size');
+        $this->assertSame($now - 31 * 86400, $breakdown['before']);
+        $this->assertSame(['log' => [500, 200], 'message' => [300, 350], 'new_table' => [100, null]], $breakdown['parts']);
+    }
+
+    public function testNinetyDaysAreShown(): void
+    {
+        $now = time();
+        $this->sample($now - 80 * 86400, 'queue.waiting', '', 7);
+        $this->assertSame([], Series::charts(Series::RANGE_30D, $now)['queue']);
+        $this->assertSame([7], array_values(Series::charts(Series::RANGE_90D, $now)['queue']));
     }
 
     public function testTheInstantQueueOfTheTestsIsNotApplicable(): void

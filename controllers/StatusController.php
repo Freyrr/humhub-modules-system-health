@@ -18,7 +18,8 @@ use yii\web\Response;
 
 /**
  * The status endpoint for an external monitor:
- * GET /system-health/status?token=…
+ * GET /system-health/status?token=…, or the token in the header
+ * X-System-Health-Token, which the logs of the web server do not keep.
  *
  * Answers 200 when no check is in error and the module is running, 503
  * otherwise — the two codes every uptime monitor understands. The body
@@ -53,6 +54,7 @@ class StatusController extends Controller
         if (!StatusToken::isEnabled()) {
             throw new NotFoundHttpException();
         }
+        $token ??= Yii::$app->request->headers->get(StatusToken::HEADER);
         if (!StatusToken::verify(is_string($token) ? $token : null)) {
             throw new ForbiddenHttpException('Invalid token.');
         }

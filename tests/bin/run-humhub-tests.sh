@@ -30,7 +30,9 @@ RUN="$SUITE"
 MODULE_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 # Another prefix keeps a run apart from the others: two versions of HumHub
 # or two modules can be tested at the same time.
-PREFIX="${CONTAINER_PREFIX:-ci-test}"
+# The default carries the id of the module: the sibling modules of the
+# author run the same kind of containers, and must never take these.
+PREFIX="${CONTAINER_PREFIX:-system-health-test}"
 DB="$PREFIX-db-${DB_ENGINE:-mariadb}"
 APP="$PREFIX-humhub-${DB_ENGINE:-mariadb}"
 IMAGE="${HUMHUB_IMAGE:-humhub/humhub:1.19.5}"
@@ -44,15 +46,16 @@ else
     DB_CLI=mariadb
 fi
 
-# Containers left by another run are reused only when they serve this
-# module and their install is complete: the names are shared with the
-# sibling modules, and a run stopped during the setup leaves a half
-# installed database whose tests all fail on missing tables.
+# Containers left by another run are reused only when they run the HumHub
+# asked for, serve this module and their install is complete: a run stopped
+# during the setup leaves a half installed database whose tests all fail on
+# missing tables. One query, compared exactly: the module enabled, the last
+# table of the core there.
 installed() {
     [ "$(docker inspect -f '{{.Config.Image}}' "$APP" 2>/dev/null)" = "$IMAGE" ] || return 1
     docker exec "$APP" sh -c "test -d '$ROOT/protected/modules/system-health/tests'" > /dev/null 2>&1 \
-        && docker exec "$DB" "$DB_CLI" -h127.0.0.1 -uroot -proot humhub_test \
-            -e "SELECT 1 FROM live LIMIT 1; SELECT 1 FROM module_enabled WHERE module_id='system-health'" 2>/dev/null | grep -q 1
+        && [ "$(docker exec "$DB" "$DB_CLI" -h127.0.0.1 -uroot -proot humhub_test -N -e "SELECT
+            (SELECT COUNT(*) FROM module_enabled WHERE module_id='system-health') + 0 * (SELECT COUNT(*) FROM live)" 2>/dev/null)" = 1 ]
 }
 # HumHub is in /opt/humhub up to 1.19, in /app from 1.20.
 ROOT="$(MSYS_NO_PATHCONV=1 docker run --rm --entrypoint sh "$IMAGE" -c 'for d in /opt/humhub /app; do [ -f "$d/protected/yii" ] && echo "$d" && break; done')"

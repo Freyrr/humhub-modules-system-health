@@ -27,6 +27,7 @@ use yii\web\Application as WebApplication;
  * Settings (stored with the module settings):
  * - sampleRetentionDays: days the measurements are kept
  * - alertsEnabled: notify the administrators on failures (1, default) or not (0)
+ * - alertExtraRecipients: more mail addresses for the alerts, one per line
  * - queueDepthWarning / queueDepthError: waiting jobs that worry and that alarm
  * - errorsPerDayWarning / errorsPerDayError: errors in the log per day
  * - statusEndpointEnabled: the status endpoint for external monitors (0, default)
@@ -36,6 +37,7 @@ use yii\web\Application as WebApplication;
  * - lastSampleAt: unix time of the last round of measurements
  * - lastPurgeAt: unix time of the last purge
  * - lastErrorLogId: the last log.id counted (the core cleans that table)
+ * - pendingMails: the alert mails that could not be sent, tried again later
  *
  * The latest version of HumHub is read from the cache of the core
  * (HumHubAPI::getLatestHumHubVersion()): no state of its own.
@@ -85,6 +87,13 @@ class Module extends \humhub\components\Module
 
     /** Failures in a row before a check that may flap alerts. */
     public int $flapThreshold = 2;
+
+    /**
+     * Fine rounds in a row before a failure the administrators were told of
+     * counts as over (the checks of every round only). A value that swings
+     * around its threshold is one failure, not one every half an hour.
+     */
+    public int $recoveryRounds = 4;
 
     /**
      * The settings, only for who can open them.

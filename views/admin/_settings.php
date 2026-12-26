@@ -26,6 +26,7 @@ $settings = $module->settings;
 ?>
 <?php $form = ActiveForm::begin(['acknowledge' => true, 'id' => 'system-health-settings']) ?>
 <?= $form->field($model, 'alertsEnabled')->checkbox() ?>
+<?= $form->field($model, 'alertExtraRecipients')->textarea(['rows' => 2, 'style' => 'max-width: 32em;']) ?>
 <?= $form->field($model, 'queueDepthWarning')->input('number', $number + ['min' => 1]) ?>
 <?= $form->field($model, 'queueDepthError')->input('number', $number + ['min' => 1]) ?>
 <?= $form->field($model, 'errorsPerDayWarning')->input('number', $number + ['min' => 1]) ?>
@@ -43,6 +44,9 @@ $settings = $module->settings;
     <div class="alert alert-success" id="system-health-token">
         <p><?= Yii::t('SystemHealthModule.base', 'The new address for your monitor. Copy it now: the token is not shown again, only replaced.') ?></p>
         <code><?= Html::encode(Url::to(['/system-health/status', 'token' => $token], true)) ?></code>
+        <p class="mt-2 mb-1"><?= Yii::t('SystemHealthModule.base', 'Or, if your monitor can send a header, which keeps the token out of the logs of the web server:') ?></p>
+        <code><?= Html::encode(Url::to(['/system-health/status'], true)) ?></code><br>
+        <code><?= Html::encode(StatusToken::HEADER . ': ' . $token) ?></code>
     </div>
 <?php elseif (StatusToken::exists()): ?>
     <p class="text-body-secondary"><?= Yii::t('SystemHealthModule.base', 'A token exists. It cannot be shown again: generate a new one if it was lost (the old one stops working).') ?></p>

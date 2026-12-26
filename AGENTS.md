@@ -11,7 +11,7 @@ operational monitoring of the instance — cron, queue, errors, storage
 growth, version — with measurements over time and hysteresis-controlled
 alerts to the administrators. AGPL-3.0-or-later, HumHub >= 1.19.
 
-**Status: 1.0.0 submitted to the Marketplace, 1.0.1 answers its review, 1.0.2 fixes the notifications, 1.0.3 the suggestions of its review, 1.0.4 fixes what an own review found, 1.0.5 an observation of its review.** Schema, events, measurements
+**Status: 1.0.0 submitted to the Marketplace, 1.0.1 answers its review, 1.0.2 fixes the notifications, 1.0.3 the suggestions of its review, 1.0.4 fixes what an own review found, 1.0.5 an observation of its review, 1.0.6 makes the alerts steadier and the page richer.** Schema, events, measurements
 (`Sampler`), rounds (`Rounds`), checks and the alert state machine
 (`Checks`), delivery (`Alerts`, `notifications/`), live reading
 (`Status`, `StatusToken`, `Series`), administration page, status
@@ -81,7 +81,11 @@ MariaDB 11 and MySQL 8.4 (`tests/`, runner `tests/bin/run-humhub-tests.sh`,
 - The alert state machine lives in the **columns of
   `system_health_check`** (`failing_since`, `consecutive_failures`,
   `notified_at`), not in memory or cache: a restart never resets it, a
-  retry never duplicates it
+  retry never duplicates it. `consecutive_failures` below zero counts the fine
+  rounds of a failure that is ending
+- **A failed mail waits in the setting `pendingMails`**, not in the queue. The
+  mails of a round stop after some failures (`Alerts::MAIL_FAILED_*`): they are
+  sent inside the cron, and every failure is an error in the log it watches
 - The cron liveness is read from the core settings `cronLastRun` /
   `cronLastHourlyRun` / `cronLastDailyRun` — the core instruments itself,
   do not re-instrument it. But note the module must also detect **its own

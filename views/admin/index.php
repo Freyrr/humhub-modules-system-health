@@ -50,6 +50,10 @@ if (Yii::$app->user->can(ManageModules::class)) {
             <?= $this->render('_checks', [
                 'checks' => $checks,
                 'charts' => $charts,
+                'breakdowns' => $breakdowns,
+                'pending' => $pending,
+                'noRecipients' => $noRecipients,
+                'alertsEnabled' => (int)$module->settings->get('alertsEnabled', 1) === 1,
                 'range' => $range,
                 'now' => $now,
                 'error' => $error,

@@ -28,8 +28,8 @@ use Yii;
  *   fails does not retry every minute — it waits for the next interval,
  *   and the failure is in the Yii log.
  *
- * Order inside a round: measure, then evaluate on the same numbers, then
- * purge. The alerts are sent by Checks::updateState() as the checks are
+ * Order inside a round: measure, evaluate on the same numbers, then try
+ * again the mails that could not be sent (fast round) or purge (daily). The alerts are sent by Checks::updateState() as the checks are
  * evaluated.
  */
 class Rounds
@@ -62,6 +62,8 @@ class Rounds
             $module->settings->set('lastSampleAt', $now);
             $measured = Sampler::sampleFast($now);
             Checks::runFast($measured, $now);
+            // After the checks: the mail says how the check is now.
+            Alerts::retry($now);
             return true;
         });
     }
@@ -121,6 +123,7 @@ class Rounds
             Yii::error('The mutex of the round failed: ' . $e->getMessage(), 'system-health');
             return false;
         }
+        Alerts::startRound();
         try {
             return (bool)$work();
         } catch (Throwable $e) {

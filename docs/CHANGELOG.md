@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.0.6 (December 26, 2026)
+
+Alerts:
+
+- A value that swings around its threshold is one failure. The checks of
+  every round must stay fine for an hour (`errors.rate`: six) before the
+  recovery is told; it was one alert and one recovery at every swing, up to
+  96 a day.
+- The daily reminder is no longer skipped when the daily round starts a few
+  seconds earlier than the day before.
+- A mail that could not be sent is tried again, only for who did not receive
+  it, until the next reminder is due; the page says so. It was lost until the
+  reminder.
+- An alert without any recipient is not recorded as sent: it goes out as soon
+  as there is one.
+- A mail server that does not answer no longer holds the cron: 15 seconds per
+  mail instead of 60, and no more tries in a round after 30 seconds lost or two
+  failures in a row.
+- The errors in the log are checked at every round, not once a day.
+- *Storage growth* does not warn below 1 GB of growth in 30 days: a small
+  community that goes from 20 to 23 MB is no news.
+- New setting: additional mail addresses for the alerts.
+
+Page and endpoint:
+
+- The page says when the alerts are silenced or nobody receives them.
+- The largest tables and folders of the uploads, with their change.
+- Charts over 90 days.
+- The status endpoint accepts the token in the header
+  `X-System-Health-Token`, which the web server does not log.
+- The test mail no longer promises the alerts to who does not receive them.
+
 ## 1.0.5 (December 24, 2026)
 
 Observation of the Marketplace review of 1.0.4.

@@ -21,17 +21,38 @@ The script starts the database (MariaDB 11, or MySQL 8.4 with
 `DB_ENGINE=mysql`) and the official HumHub image, installs the test
 database, enables the module and runs the suite. `--keep` keeps the
 containers for faster reruns. Run one suite at a time: they share the
-database. Runs with a different `CONTAINER_PREFIX` do not.
+database. Runs with a different `CONTAINER_PREFIX` (default
+`system-health-test`) do not. Containers left by an earlier run are reused
+only when they run the HumHub asked for, serve this module and have a
+complete install, and are recreated otherwise.
 
 | Test class | What it covers |
 |---|---|
-| `unit/AlertsTest` | The notification after the queue, the round started by hand |
-| `unit/CoreCompatibilityTest` | What the module needs from HumHub: classes, tables and columns, every measurement on rows written by the core, no check that does not see |
+| `unit/AlertsTest` | The notification after the queue, the mails tried again, the recipients, a mail server that does not answer, the round started by hand |
+| `unit/CoreCompatibilityTest` | What the module needs from HumHub: classes, tables and columns, every measurement on rows written by the core, no check that does not see, the two events of the cron triggered by a real `CronController` (the entry of the admin menu is in `AdminCest`) |
 | `unit/MigrationTest` | Collation, engine and keys of the tables |
 | `unit/SamplerTest` | The measurements on the real database, the bookmark of the log, the time limit of the uploads scan, the scan turned off |
-| `unit/StateMachineTest` | When an alert is sent, repeated and closed |
+| `unit/StateMachineTest` | When an alert is sent, repeated and closed, values that swing around the threshold |
 | `unit/StatusTest` | Live cron checks, stale states, unknown cron, token of the endpoint |
 | `functional/AdminCest` | The page, the settings, the access rights (also of a user with only *See admin information*), the link "Configure", the status endpoint |
+
+## Before a release: the matrix
+
+```
+bash tests/bin/run-humhub-matrix.sh
+HUMHUB_VERSIONS="1.19.6 1.20.0" bash tests/bin/run-humhub-matrix.sh
+DB_ENGINES=mariadb SKIP_UPGRADE=1 bash tests/bin/run-humhub-matrix.sh
+FROM_MODULE="v1.0.3" bash tests/bin/run-humhub-matrix.sh
+```
+
+The unit and functional suites on every version of HumHub in
+`HUMHUB_VERSIONS` (default 1.19.0, the oldest `module.json` accepts; 1.19.5;
+1.19.6, the latest) on MariaDB 11 and MySQL 8.4, then `run-upgrade-test.sh`
+on the latest version and both engines: from the version published on the
+Marketplace (asked to it at the start) and from the latest tag, and from the
+published version with HumHub updated from the oldest version of the list.
+A summary at the end, the logs in `tests/docker/matrix/`. When a new HumHub
+comes out, add it to `HUMHUB_VERSIONS`.
 
 ## A new version of HumHub
 
@@ -63,9 +84,15 @@ DB_ENGINE=mysql bash tests/bin/run-upgrade-test.sh
 The script installs HumHub and the published version, fills it (settings,
 history, state of the checks, a notification waiting in the queue), replaces
 the files and updates the module as the Marketplace does. Then it verifies
-that the data is the same, that cron, daily run and queue work without errors
-in the log, that the tables are those of a new installation, and that
-disabling the module leaves nothing. With `HUMHUB_FROM_IMAGE` and
+that the data is the same, that the update wrote no error and no warning in
+the log of HumHub (the table `log`; the start and the end of a rebuild of
+the search index, which the core writes as warnings, are left out), that
+cron, daily run and queue work without errors in the log, that the unit and
+functional suites of this directory pass on the updated database
+(`SUITES=0` leaves them out; the database is called `humhub_test`, as in the
+test configuration of HumHub), that the tables are those of a new
+installation, and that disabling the module leaves nothing. The containers
+are `system-health-upgrade-ENGINE-TAG-*`. With `HUMHUB_FROM_IMAGE` and
 `HUMHUB_IMAGE` HumHub is updated too, before the module.
 
 The Compatibility workflow runs all this on the released HumHub at every

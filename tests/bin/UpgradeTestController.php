@@ -33,6 +33,8 @@ class UpgradeTestController extends Controller
         'queueDepthError' => '777',
         'errorsPerDayWarning' => '33',
         'errorsPerDayError' => '333',
+        // Since 1.0.6; the older versions keep it without reading it.
+        'alertExtraRecipients' => 'ops@example.org',
         'statusEndpointEnabled' => '1',
         'statusTokenHash' => '2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b',
     ];

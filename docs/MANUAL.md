@@ -30,10 +30,11 @@ second tab, for the administrators who can manage modules.
   HumHub instance, so it is the first check;
 - **the queue** — how many jobs wait, whether any job is stuck, whether
   the workers are consuming at all;
-- **the errors** — how many errors the application writes in its log per
-  day;
+- **the errors** — how many errors the application wrote in its log in the
+  last 24 hours, checked every fifteen minutes;
 - **the storage** — how fast the database and the uploaded files grow,
-  and what the trend means for your disk;
+  and what the trend means for your disk. Below 1 GB in 30 days it never
+  warns; the largest tables and folders are listed under the charts;
 - **the sessions** — whether expired sessions are collected;
 - **the version of HumHub** — whether a newer release exists.
 
@@ -45,17 +46,22 @@ notification of HumHub in the bell. The notifications of HumHub travel on
 the queue, so when the queue itself is stuck the mail is the one that
 reaches you. If the failure continues, the alert is not repeated before the next
 day: you already know. When the check recovers, you receive one more
-notification, because knowing the emergency ended is information too.
+notification, because knowing the emergency ended is information too — after
+an hour without problems (six for the errors in the log), so that a value that
+swings around its threshold does not write to you all day.
 Some measurements oscillate naturally — the queue fills during a burst
 and empties after — so a check alerts only after failing a few times in a
-row. The result: when System Health writes to you, it is worth reading.
+row. If the mail server is down when an alert starts, the mail is tried again
+until it leaves, or until the next reminder. The result: when System Health writes to you, it is worth reading.
 
 ## Settings
 
 - **Retention of the measurements** — days the samples are kept (default
   90; they are operational memory, not history);
 - **alerts** — enabled by default; you can silence them without losing
-  the page;
+  the page, which then says so at the top;
+- **additional mail addresses** — up to ten, for example the address of who
+  runs the server: they receive the mails, not the notifications;
 - **queue depth thresholds** — how many waiting jobs worry you and how
   many alarm you; the right number depends on the size of your community;
 - **errors per day thresholds** — same idea;
@@ -79,6 +85,10 @@ and generate the token there: it is shown once, copy it into the
 monitor. The answer contains only the names and the states of the
 checks, no details. The same monitor also tells you when the site is down
 altogether.
+
+If your monitor can send a header, use `X-System-Health-Token: …` with the
+address without `?token=`: the web server writes the addresses in its log, not
+the headers.
 
 ## What the module does not watch — read this once
 

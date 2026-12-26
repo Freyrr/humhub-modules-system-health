@@ -9,6 +9,7 @@ namespace systemHealth\unit;
 use humhub\modules\systemHealth\models\Check;
 use humhub\modules\systemHealth\services\Alerts;
 use humhub\modules\systemHealth\services\Checks;
+use humhub\modules\systemHealth\services\Status;
 use systemHealth\SystemHealthTestCase;
 
 /**
@@ -30,12 +31,77 @@ class StateMachineTest extends SystemHealthTestCase
         $this->assertNull(Checks::updateState('queue.stuck', Checks::STATUS_ERROR, 'stuck', [], $now + 900));
         $this->assertMailSent($admins);
 
-        $this->assertSame(Checks::ALERT_RECOVERED, Checks::updateState('queue.stuck', Checks::STATUS_OK, 'fine', [], $now + 1800));
+        // Fine for an hour: only then it is over.
+        foreach ([1800, 2700, 3600] as $later) {
+            $this->assertNull(Checks::updateState('queue.stuck', Checks::STATUS_OK, 'fine', [], $now + $later));
+        }
+        $this->assertMailSent($admins);
+        $this->assertNull(Status::checks($now + 3600)['queue.stuck']['since'], 'The page shows a check that is ok.');
+        $this->assertSame(Checks::ALERT_RECOVERED, Checks::updateState('queue.stuck', Checks::STATUS_OK, 'fine', [], $now + 4500));
+        $this->assertMailSent($admins * 2);
+        $this->assertNull(Checks::updateState('queue.stuck', Checks::STATUS_OK, 'fine', [], $now + 5400));
         $this->assertMailSent($admins * 2);
 
         $check = Check::findOne('queue.stuck');
         $this->assertSame(Checks::STATUS_OK, (int)$check->status);
         $this->assertNull($check->failing_since);
+        $this->assertSame(0, (int)$check->consecutive_failures);
+    }
+
+    /**
+     * A value that swings around its threshold for a day is one failure.
+     */
+    public function testAnOscillatingCheckIsOneFailure(): void
+    {
+        $now = 1_800_000_000;
+        $patterns = [
+            'queue.consuming' => [Checks::STATUS_ERROR, Checks::STATUS_OK],
+            'queue.depth' => [Checks::STATUS_WARNING, Checks::STATUS_WARNING, Checks::STATUS_OK],
+            // Fine for five hours, then again over the threshold.
+            'errors.rate' => array_merge([Checks::STATUS_WARNING], array_fill(0, 20, Checks::STATUS_OK)),
+        ];
+        foreach ($patterns as $check => $pattern) {
+            $alerts = [];
+            for ($i = 0; $i < 90; $i++) {
+                $alerts[] = Checks::updateState($check, $pattern[$i % count($pattern)], 'swings', [], $now + $i * 900);
+            }
+            $this->assertSame([Checks::ALERT_FAILING], array_values(array_filter($alerts)), $check);
+            $this->assertSame($now, strtotime(Check::findOne($check)->failing_since), $check);
+        }
+    }
+
+    /**
+     * A failure that comes back while it was ending is the same one, and one
+     * that comes back after the end is a new one.
+     */
+    public function testARelapseDuringTheRecovery(): void
+    {
+        $state = ['status' => 0, 'consecutive_failures' => 0, 'failing_since' => null, 'notified_at' => null, 'notified_status' => 0, 'last_ok_at' => null];
+        $alerts = '';
+        foreach (str_split('3311101' . '3111311113') as $i => $status) {
+            [$state, $alert] = Checks::transition($state, (int)$status, 1000 + $i, 1, 86400, 4);
+            $alerts .= $alert === null ? '.' : $alert[0];
+        }
+        // 0 is unknown: it neither counts as fine nor starts the count again.
+        $this->assertSame('f.....r' . 'f.......rf', $alerts);
+    }
+
+    /**
+     * The daily round some seconds early, and on the day of 23 hours.
+     */
+    public function testTheDailyReminderIsNotSkipped(): void
+    {
+        $now = 1_800_000_000;
+        $this->assertSame(Checks::ALERT_FAILING, Checks::updateState('sessions.gc', Checks::STATUS_WARNING, 'many', [], $now));
+        foreach ([-3, 5, -3600, 0] as $day => $shift) {
+            $this->assertSame(Checks::ALERT_REMINDER, Checks::updateState('sessions.gc', Checks::STATUS_WARNING, 'many', [], $now + ($day + 1) * 86400 + $shift));
+        }
+        // Twice a day is still one reminder.
+        $this->assertNull(Checks::updateState('sessions.gc', Checks::STATUS_WARNING, 'many', [], $now + 4 * 86400 + 43200));
+        // The checks of every round wait for the whole interval.
+        Checks::updateState('queue.stuck', Checks::STATUS_ERROR, 'stuck', [], $now);
+        $this->assertNull(Checks::updateState('queue.stuck', Checks::STATUS_ERROR, 'stuck', [], $now + 86400 - 900));
+        $this->assertSame(Checks::ALERT_REMINDER, Checks::updateState('queue.stuck', Checks::STATUS_ERROR, 'stuck', [], $now + 86400 - 5));
     }
 
     public function testFlappingCheckWaitsForTheThreshold(): void

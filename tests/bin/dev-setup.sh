@@ -45,6 +45,10 @@ yii module/enable system-health
 require_once "/data/modules-custom/system-health/tests/bin/DemoDataController.php";
 return ["controllerMap" => ["system-health-demo" => ["class" => "systemHealth\\\\dev\\\\DemoDataController"]]];
 EOF'
+# The core writes when its cron ran; an old instance would show it as dead.
+# The daily one apart: "cron/run" waits for its hour of the day.
+yii cron/daily > /dev/null
+yii cron/run > /dev/null
 yii system-health-demo --interactive=0
 
 echo "Ready: $URL ($ADMIN_USER)"

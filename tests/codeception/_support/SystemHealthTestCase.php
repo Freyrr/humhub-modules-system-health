@@ -7,6 +7,7 @@
 namespace systemHealth;
 
 use humhub\modules\systemHealth\models\Check;
+use humhub\modules\systemHealth\services\Alerts;
 use humhub\modules\systemHealth\Module;
 use tests\codeception\_support\HumHubDbTestCase;
 use Yii;
@@ -20,12 +21,13 @@ abstract class SystemHealthTestCase extends HumHubDbTestCase
     /** Every setting of the module, reset around each test. */
     private const SETTINGS = ['sampleRetentionDays', 'alertsEnabled', 'queueDepthWarning', 'queueDepthError',
         'errorsPerDayWarning', 'errorsPerDayError', 'statusEndpointEnabled', 'statusTokenHash', 'lastSampleAt',
-        'lastPurgeAt', 'lastErrorLogId'];
+        'lastPurgeAt', 'lastErrorLogId', 'alertExtraRecipients', 'pendingMails'];
 
     protected function _before()
     {
         parent::_before();
         $this->resetSettings();
+        Alerts::startRound();
         // The tables of the module are not part of the HumHub fixtures.
         Check::deleteAll();
         Yii::$app->db->createCommand()->delete('system_health_sample')->execute();

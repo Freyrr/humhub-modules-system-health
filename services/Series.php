@@ -13,7 +13,7 @@ use yii\db\Query;
  * The stored measurements as series for the charts of the page.
  *
  * The samples are grouped in buckets in PHP — an hour for 24 hours, six
- * hours for a week, a day for 30 days — so that a chart has a few dozen
+ * hours for a week, a day for 30 and 90 days — so that a chart has a few dozen
  * points whatever the interval of the rounds. Within a bucket a gauge
  * (queue depth, sizes, sessions) keeps its highest value: the peak is
  * what an administrator looks for; a counter (errors since the previous
@@ -24,7 +24,8 @@ class Series
     public const RANGE_24H = '24h';
     public const RANGE_7D = '7d';
     public const RANGE_30D = '30d';
-    public const RANGES = [self::RANGE_24H, self::RANGE_7D, self::RANGE_30D];
+    public const RANGE_90D = '90d';
+    public const RANGES = [self::RANGE_24H, self::RANGE_7D, self::RANGE_30D, self::RANGE_90D];
 
     public const AGG_MAX = 'max';
     public const AGG_SUM = 'sum';
@@ -49,6 +50,7 @@ class Series
             self::RANGE_24H => Yii::t('SystemHealthModule.base', '24 hours'),
             self::RANGE_7D => Yii::t('SystemHealthModule.base', '7 days'),
             self::RANGE_30D => Yii::t('SystemHealthModule.base', '30 days'),
+            self::RANGE_90D => Yii::t('SystemHealthModule.base', '90 days'),
         ];
     }
 
@@ -74,6 +76,7 @@ class Series
         return match ($range) {
             self::RANGE_7D => [7 * 86400, 6 * 3600],
             self::RANGE_30D => [30 * 86400, 86400],
+            self::RANGE_90D => [90 * 86400, 86400],
             default => [86400, 3600],
         };
     }
@@ -97,7 +100,8 @@ class Series
             ->where(['metric' => $metric, 'dimension' => $dimension])
             ->andWhere(['>', 'sampled_at', date('Y-m-d H:i:s', $from)])
             ->orderBy(['sampled_at' => SORT_ASC])
-            ->all();
+            // Row by row: 90 days of a short interval are many rows.
+            ->createCommand()->query();
 
         $points = [];
         foreach ($rows as $row) {
@@ -113,6 +117,49 @@ class Series
             }
         }
         return $points;
+    }
+
+    /**
+     * The parts of a size measured by the daily round (the largest tables of
+     * "db.size", the directories of "storage.uploads"), the largest first,
+     * each with its size about 30 days before — or in the oldest measurement
+     * there is, at least GROWTH_MIN_DAYS before.
+     *
+     * A part missing from the older measurement has no older size (null): it
+     * may be new, or a table that was not among the largest ones.
+     *
+     * @return array{at: int, before: int|null, parts: array<string, array{0: int, 1: int|null}>}|null
+     *         null when there is no measurement
+     */
+    public static function breakdown(string $metric): ?array
+    {
+        $rounds = static fn() => (new Query())
+            ->from('system_health_sample')
+            ->where(['metric' => $metric, 'dimension' => 'total']);
+        $last = $rounds()->max('sampled_at');
+        if ($last === null) {
+            return null;
+        }
+        $at = (int)strtotime($last);
+        $limit = date('Y-m-d H:i:s', $at - Checks::GROWTH_MIN_DAYS * 86400 + Checks::GROWTH_TOLERANCE_SECONDS);
+        $before = $rounds()->andWhere(['<=', 'sampled_at', date('Y-m-d H:i:s', $at - 30 * 86400)])->max('sampled_at')
+            ?? $rounds()->andWhere(['<=', 'sampled_at', $limit])->min('sampled_at');
+
+        $sizes = static fn(string $when): array => (new Query())
+            ->select(['value', 'dimension'])
+            ->from('system_health_sample')
+            ->where(['metric' => $metric, 'sampled_at' => $when])
+            ->andWhere(['<>', 'dimension', 'total'])
+            ->orderBy(['value' => SORT_DESC])
+            ->indexBy('dimension')
+            ->column();
+        $old = $before === null ? [] : $sizes($before);
+        $parts = [];
+        foreach (array_slice($sizes($last), 0, Sampler::DB_TOP_TABLES, true) as $name => $size) {
+            $parts[(string)$name] = [(int)$size, isset($old[$name]) ? (int)$old[$name] : null];
+        }
+
+        return ['at' => $at, 'before' => $before === null ? null : (int)strtotime($before), 'parts' => $parts];
     }
 
     /**

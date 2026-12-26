@@ -105,7 +105,9 @@ class Status
                 'status' => (int)$row->status,
                 'message' => Message::ofState((string)$row->message, $row->getDetailsArray()),
                 'details' => $row->getDetailsArray(),
-                'since' => $row->failing_since,
+                // A failure that is ending keeps its start in the row until
+                // enough rounds are fine: the reader sees a check that is ok.
+                'since' => (int)$row->status === Checks::STATUS_OK ? null : $row->failing_since,
                 'last_run_at' => $row->last_run_at,
                 'notified_at' => $row->notified_at,
                 'live' => false,
@@ -160,12 +162,23 @@ class Status
             return false;
         }
         $age = $now - (int)strtotime($lastRunAt);
+        /** @var Module $module */
+        $module = Yii::$app->getModule('system-health');
+        $fastLimit = self::STALE_FAST_INTERVALS * max(1, $module->sampleIntervalMinutes) * 60;
+        if ($check === 'errors.rate' && $age <= self::STALE_DAILY_HOURS * 3600) {
+            // Daily up to 1.0.5: right after the update its state is up to a
+            // day old, and the endpoint must not answer "down" until the next
+            // round. A state older than the last round, while the rounds go
+            // on, is that case; without rounds it is stale like the others.
+            $lastRound = (int)$module->settings->getUncached('lastSampleAt', 0);
+            if ($lastRound > (int)strtotime($lastRunAt) && $now - $lastRound <= $fastLimit) {
+                return false;
+            }
+        }
         if (in_array($check, Checks::DAILY_CHECKS, true)) {
             return $age > self::STALE_DAILY_HOURS * 3600;
         }
-        /** @var Module $module */
-        $module = Yii::$app->getModule('system-health');
-        return $age > self::STALE_FAST_INTERVALS * max(1, $module->sampleIntervalMinutes) * 60;
+        return $age > $fastLimit;
     }
 
     /**

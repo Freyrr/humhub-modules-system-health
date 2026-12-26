@@ -67,6 +67,7 @@ class Checks
         'queue.depth',    // waiting jobs over the threshold
         'queue.stuck',    // a job reserved for longer than an hour
         'queue.consuming',// the oldest due job waits too long (queue.oldest_wait)
+        'errors.rate',    // errors in the Yii log in the last 24 hours over the threshold
     ];
 
     /**
@@ -74,7 +75,6 @@ class Checks
      * a day of data.
      */
     public const DAILY_CHECKS = [
-        'errors.rate',    // errors in the Yii log per day over the threshold
         'storage.growth', // the trend of the uploads and of the database
         'sessions.gc',    // expired sessions accumulating
         'db.size',        // the size of the database and its growth
@@ -94,6 +94,13 @@ class Checks
 
     /** storage.growth warns above this growth over 30 days (0.5 = 50 %). */
     public const GROWTH_WARNING_RATIO = 0.5;
+
+    /**
+     * Below this growth over 30 days (1 GB) storage.growth never warns,
+     * whatever the ratio: a young community that goes from 20 to 23 MB in a
+     * week grows by 64 % a month, and no disk notices.
+     */
+    public const GROWTH_MIN_BYTES = 1073741824;
 
     /** Days of history storage.growth needs at least; 30 are preferred. */
     public const GROWTH_MIN_DAYS = 7;
@@ -119,6 +126,21 @@ class Checks
 
     /** errors.rate below the thresholds says "unknown" with less history than this. */
     public const ERRORS_MIN_HOURS = 20;
+
+    /**
+     * Fine rounds in a row before errors.rate counts as recovered (six hours
+     * at 15 minutes). It is a sum over 24 hours, which moves slowly: near the
+     * threshold it can go below it and back for hours.
+     */
+    public const ERRORS_RECOVERY_ROUNDS = 24;
+
+    /**
+     * Tolerance on the repeat interval of the reminders of the daily checks:
+     * the daily round never runs at the same second, and once a year the day
+     * has 23 hours. Without it a round three seconds early leaves the
+     * reminder to the next day.
+     */
+    public const REMINDER_TOLERANCE_SECONDS = 7200;
 
     /**
      * Evaluates the fast checks and updates their state.
@@ -159,6 +181,9 @@ class Checks
             'queue.depth' => self::guarded(fn() => self::queueDepth($measured)),
             'queue.stuck' => self::guarded(fn() => self::queueStuck($measured)),
             'queue.consuming' => self::guarded(fn() => self::queueConsuming($measured)),
+            // On the stored samples, this round included: one cheap query, and
+            // a burst of errors is told within a round instead of a day.
+            'errors.rate' => self::guarded(fn() => self::errorsRate($now)),
         ];
     }
 
@@ -166,7 +191,7 @@ class Checks
      * The daily checks, evaluated without writing anything.
      *
      * $measured is what Sampler::sampleDaily() returned; the checks that
-     * need a history (errors of the day, growth, sessions) read the
+     * need a history (growth, sessions) read the
      * stored samples.
      *
      * @return array<string, array{0: int, 1: Message, 2: array}>
@@ -174,7 +199,6 @@ class Checks
     public static function evaluateDaily(array $measured, int $now): array
     {
         return [
-            'errors.rate' => self::guarded(fn() => self::errorsRate($now)),
             'storage.growth' => self::guarded(fn() => self::storageGrowth($measured, $now)),
             'sessions.gc' => self::guarded(fn() => self::sessionsGc($now)),
             'db.size' => self::guarded(fn() => self::dbSize($measured)),
@@ -367,6 +391,9 @@ class Checks
         $percent = (int)round($ratio * 100);
         $details = ['current' => $current, 'base' => $baseSize, 'days' => $days, 'percent_30_days' => $percent];
 
+        if ($ratio > self::GROWTH_WARNING_RATIO && $ratio * $baseSize < self::GROWTH_MIN_BYTES) {
+            return [self::STATUS_OK, Message::t('The database and the uploads grow by {percent} % in 30 days, but they are still small ({from} → {to} in {days} days).', ['percent' => $percent, 'from' => self::bytes($baseSize), 'to' => self::bytes($current), 'days' => $days]), $details];
+        }
         if ($ratio > self::GROWTH_WARNING_RATIO) {
             return [self::STATUS_WARNING, Message::t('The database and the uploads grow by {percent} % in 30 days ({from} → {to} in {days} days).', ['percent' => $percent, 'from' => self::bytes($baseSize), 'to' => self::bytes($current), 'days' => $days]), $details];
         }
@@ -606,7 +633,8 @@ class Checks
                 $status,
                 $now,
                 in_array($check, self::FLAPPING_CHECKS, true) ? max(1, $module->flapThreshold) : 1,
-                max(1, $module->alertRepeatHours) * 3600,
+                self::repeatSeconds($check, max(1, $module->alertRepeatHours) * 3600),
+                self::recoveryRounds($check),
             );
 
             $row->status = $state['status'];
@@ -614,7 +642,7 @@ class Checks
             $row->failing_since = self::toDate($state['failing_since']);
             $row->notified_at = self::toDate($state['notified_at']);
             $row->notified_status = $state['notified_status'];
-            if ($alert !== null && ($silent || (int)$module->settings->get('alertsEnabled', 1) !== 1)) {
+            if ($alert !== null && ($silent || (int)$module->settings->get('alertsEnabled', 1) !== 1 || !Alerts::hasRecipients())) {
                 // Not sent: the page must not show the date of an alert that
                 // nobody received. The one sent before the silence stays, with
                 // the status it told: a failure that got worse meanwhile is
@@ -647,7 +675,7 @@ class Checks
             // enabled again, an old failure is not announced as new — the
             // reminder will tell it, if it is still there.
             if ($alert !== null) {
-                Alerts::send($alert, $row);
+                Alerts::send($alert, $row, $now);
             }
 
             return $alert;
@@ -666,7 +694,12 @@ class Checks
      * notified_status, last_ok_at.
      *
      * - ok: the failure, if any, is over. If the administrators were told
-     *   of it, they are told it recovered — once; every counter resets.
+     *   of it, it must stay ok for $recoverAfter evaluations in a row, then
+     *   they are told it recovered — once; every counter resets. Until then
+     *   the failure is still open: a check that fails again goes on with
+     *   the same one, without a new alert. consecutive_failures counts
+     *   those fine evaluations below zero (-1, -2, ...), so the column
+     *   needs no sibling.
      *   A failure that never reached the threshold ends in silence.
      * - unknown: the check cannot see. No alert, and the failure columns
      *   are kept: not seeing is not healing. When the check sees again,
@@ -683,7 +716,7 @@ class Checks
      * @return array{0: array, 1: string|null} the new state and the alert
      *         to send (ALERT_*), or null
      */
-    public static function transition(array $state, int $status, int $now, int $threshold, int $repeatSeconds): array
+    public static function transition(array $state, int $status, int $now, int $threshold, int $repeatSeconds, int $recoverAfter = 1): array
     {
         if (!in_array($status, [self::STATUS_UNKNOWN, self::STATUS_OK, self::STATUS_WARNING, self::STATUS_ERROR], true)) {
             throw new InvalidArgumentException('Unknown status ' . $status);
@@ -699,18 +732,24 @@ class Checks
             // A failure seen while the alerts were silenced has no date:
             // nobody was told of it, and its end is no news.
             $alert = $state['notified_status'] > 0 && $state['notified_at'] !== null ? self::ALERT_RECOVERED : null;
+            $state['last_ok_at'] = $now;
+            $fine = min(0, $state['consecutive_failures']) - 1;
+            if ($alert !== null && -$fine < $recoverAfter) {
+                $state['consecutive_failures'] = $fine;
+                return [$state, null];
+            }
             $state['consecutive_failures'] = 0;
             $state['failing_since'] = null;
             $state['notified_at'] = null;
             $state['notified_status'] = 0;
-            $state['last_ok_at'] = $now;
             return [$state, $alert];
         }
 
-        $state['consecutive_failures']++;
+        $state['consecutive_failures'] = max(0, $state['consecutive_failures']) + 1;
         $state['failing_since'] ??= $now;
 
-        if ($state['consecutive_failures'] < $threshold) {
+        // The threshold is for a failure nobody knows of yet.
+        if ($state['notified_status'] === 0 && $state['consecutive_failures'] < $threshold) {
             return [$state, null];
         }
 
@@ -729,6 +768,29 @@ class Checks
         }
 
         return [$state, $alert];
+    }
+
+    /** The repeat interval of the reminders of a check, with its tolerance. */
+    private static function repeatSeconds(string $check, int $seconds): int
+    {
+        $tolerance = in_array($check, self::DAILY_CHECKS, true)
+            ? min(self::REMINDER_TOLERANCE_SECONDS, intdiv($seconds, 10))
+            : Rounds::TOLERANCE_SECONDS;
+
+        return $seconds - $tolerance;
+    }
+
+    /**
+     * Fine evaluations in a row that end a failure already told. One for the
+     * daily checks: it is already a day.
+     */
+    private static function recoveryRounds(string $check): int
+    {
+        return match (true) {
+            $check === 'errors.rate' => self::ERRORS_RECOVERY_ROUNDS,
+            in_array($check, self::FAST_CHECKS, true) => max(1, self::module()->recoveryRounds),
+            default => 1,
+        };
     }
 
     /**

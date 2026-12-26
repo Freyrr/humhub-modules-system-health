@@ -24,12 +24,15 @@ class DemoDataController extends Controller
     {
         $db = Yii::$app->db;
         $db->createCommand()->delete('system_health_sample')->execute();
+        // Nor the states and the mails of an earlier use of the instance.
+        $db->createCommand()->delete('system_health_check')->execute();
+        Yii::$app->getModule('system-health')->settings->delete('pendingMails');
         $now = time();
         $rows = [];
         mt_srand(42);
-        for ($t = $now - 30 * 86400; $t <= $now; $t += 900) {
+        for ($t = $now - 90 * 86400; $t <= $now; $t += 900) {
             $hour = (int)date('G', $t);
-            $day = 1 - ($now - $t) / (30 * 86400);
+            $day = 1 - ($now - $t) / (90 * 86400);
             $busy = $hour >= 8 && $hour <= 22 ? 1 : 0.2;
             $at = date('Y-m-d H:i:s', $t);
             // A queue that fills during the day and empties at night, with
@@ -41,8 +44,16 @@ class DemoDataController extends Controller
             $rows[] = [$at, 'sessions.valid', '', (int)round(40 + 160 * $busy * (0.8 + 0.4 * mt_rand(0, 100) / 100))];
             $rows[] = [$at, 'sessions.expired', '', mt_rand(20, 90)];
             if ($hour === 3 && (int)date('i', $t) < 15) {
-                $rows[] = [$at, 'db.size', 'total', (int)(410e6 * (1 + 0.18 * $day))];
-                $rows[] = [$at, 'storage.uploads', 'total', (int)(2.1e9 * (1 + 0.22 * $day))];
+                $rows[] = [$at, 'db.size', 'total', (int)(410e6 * (1 + 0.38 * $day))];
+                $rows[] = [$at, 'storage.uploads', 'total', (int)(2.1e9 * (1 + 0.42 * $day))];
+                // The parts, each with its own growth.
+                foreach (['comment' => [92e6, 0.3], 'notification' => [71e6, 0.9], 'content' => [58e6, 0.25], 'log' => [44e6, -0.4],
+                    'file' => [31e6, 0.4], 'like' => [24e6, 0.35], 'user_http_session' => [12e6, 0]] as $table => [$size, $growth]) {
+                    $rows[] = [$at, 'db.size', $table, (int)($size * (1 + $growth * $day))];
+                }
+                foreach (['file' => [1.9e9, 0.43], 'profile_image' => [1.6e8, 0.3], 'oembed' => [2.4e7, 0.1]] as $folder => [$size, $growth]) {
+                    $rows[] = [$at, 'storage.uploads', $folder, (int)($size * (1 + $growth * $day))];
+                }
             }
         }
         foreach (array_chunk($rows, 1000) as $chunk) {

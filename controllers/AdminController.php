@@ -11,6 +11,7 @@ use humhub\modules\admin\permissions\ManageModules;
 use humhub\modules\admin\permissions\SeeAdminInformation;
 use humhub\modules\systemHealth\models\ConfigureForm;
 use humhub\modules\systemHealth\Module;
+use humhub\modules\systemHealth\services\Alerts;
 use humhub\modules\systemHealth\services\Series;
 use humhub\modules\systemHealth\services\Status;
 use humhub\modules\systemHealth\services\StatusToken;
@@ -79,6 +80,9 @@ class AdminController extends Controller
         $now = time();
         $checks = [];
         $charts = [];
+        $breakdowns = [];
+        $pending = [];
+        $noRecipients = false;
         $error = null;
 
         // The tables may be missing or damaged (a migration failed, a
@@ -93,9 +97,16 @@ class AdminController extends Controller
         }
         try {
             $charts = Series::charts($range, $now);
+            $breakdowns = ['db.size' => Series::breakdown('db.size'), 'storage.uploads' => Series::breakdown('storage.uploads')];
         } catch (Throwable $e) {
             Yii::error($e, 'system-health');
             $error ??= Yii::t('SystemHealthModule.base', 'The measurements cannot be read: the tables of the module are missing or damaged. The error was logged.');
+        }
+        try {
+            $pending = Alerts::pending();
+            $noRecipients = !Alerts::hasRecipients();
+        } catch (Throwable $e) {
+            Yii::error($e, 'system-health');
         }
 
         return $this->render('index', [
@@ -104,6 +115,9 @@ class AdminController extends Controller
             'now' => $now,
             'checks' => $checks,
             'charts' => $charts,
+            'breakdowns' => $breakdowns,
+            'pending' => $pending,
+            'noRecipients' => $noRecipients,
             'error' => $error,
             'module' => $this->module,
         ]);
@@ -143,6 +157,9 @@ class AdminController extends Controller
     /**
      * Sends a test mail to the signed-in administrator, through the same
      * path as the alerts: the honest answer to "does the mail work?".
+     *
+     * The page is open to users who receive no alert: the mail must not
+     * promise them one.
      */
     public function actionTestMail()
     {
@@ -151,8 +168,14 @@ class AdminController extends Controller
         }
         $user = Yii::$app->user->getIdentity();
         try {
+            $receives = in_array(mb_strtolower((string)$user->email), array_map(
+                static fn(array $recipient): string => mb_strtolower($recipient['email']),
+                Alerts::mailRecipients(),
+            ), true);
             $mail = Yii::$app->mailer->compose(['html' => '@humhub/views/mail/TextOnly'], [
-                'message' => Yii::t('SystemHealthModule.base', 'This is a test mail of System Health: the alerts of the module reach you at this address.'),
+                'message' => $receives
+                    ? Yii::t('SystemHealthModule.base', 'This is a test mail of System Health: the alerts of the module reach you at this address.')
+                    : Yii::t('SystemHealthModule.base', 'This is a test mail of System Health: the mail works. You are not among the recipients of the alerts, which are the administrators and the additional addresses in the settings.'),
             ]);
             $mail->setTo($user->email);
             $mail->setSubject(Yii::t('SystemHealthModule.base', 'System Health: test mail'));

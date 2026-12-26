@@ -43,6 +43,23 @@ class StatusTest extends SystemHealthTestCase
         $this->assertTrue(Status::summary($now)['down']);
     }
 
+    /**
+     * errors.rate was evaluated once a day up to 1.0.5: the update must not
+     * make an external monitor ring until the next round.
+     */
+    public function testTheUpdateFrom105IsNotAnOutage(): void
+    {
+        $now = time();
+        $this->cronRanAt($now - 60);
+        Checks::updateState('errors.rate', Checks::STATUS_OK, 'fine', [], $now - 20 * 3600);
+        $this->module()->settings->set('lastSampleAt', $now - 600);
+        $this->assertFalse(Status::summary($now)['down']);
+
+        // The rounds stopped: it is stale like the other fast checks.
+        $this->module()->settings->set('lastSampleAt', $now - 7200);
+        $this->assertTrue(Status::checks($now)['errors.rate']['stale']);
+    }
+
     public function testAFreshInstallIsNotDown(): void
     {
         $now = time();

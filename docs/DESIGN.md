@@ -160,7 +160,7 @@ the default retention of 90 days: small, and purged every day.
 One row per check in `system_health_check`, updated in place. Status:
 `0` unknown, `1` ok, `2` warning, `3` error.
 
-Fast checks — arithmetic on numbers already at hand:
+Fast checks — arithmetic on numbers already at hand, or one query on the samples:
 
 | Check | Warning | Error |
 |---|---|---|
@@ -169,13 +169,13 @@ Fast checks — arithmetic on numbers already at hand:
 | `queue.depth` | waiting ≥ `queueDepthWarning` (100) | ≥ `queueDepthError` (1 000) |
 | `queue.stuck` | — | at least one job reserved longer than `stuckJobSeconds` (1 h) |
 | `queue.consuming` | — | the oldest due job waits longer than `queueSilentMinutes` (15) |
+| `errors.rate` | errors of the last 24 h ≥ `errorsPerDayWarning` (50) | ≥ `errorsPerDayError` (500) |
 
-Daily checks — they need a day of data or heavy work:
+Daily checks — they need heavy work, or change slowly:
 
 | Check | Warning | Error |
 |---|---|---|
-| `errors.rate` | errors of the last 24 h ≥ `errorsPerDayWarning` (50) | ≥ `errorsPerDayError` (500) |
-| `storage.growth` | database + uploads grew more than 50 % in 30 days | — |
+| `storage.growth` | database + uploads grew more than 50 % **and** 1 GB in 30 days | — |
 | `db.size` | informative (size and trend), status ok or unknown | — |
 | `sessions.gc` | expired sessions > 10 × valid sessions and > 10 000 | — |
 | `humhub.version` | a newer version is available | — |
@@ -219,17 +219,25 @@ reminder, but a failed save never sends one twice.
 - `queue.depth`, which oscillates naturally, alerts after
   `flapThreshold` (2) failures in a row; the others at the first one,
   because one failure is already a fact (the cron did not run for ten
-  minutes). The daily checks are never flapping: `errors.rate` is already
-  a whole day of errors, and a threshold of 2 on a daily evaluation would
-  mean two days of silence before the first alert;
+  minutes, the errors are already the sum of a day). The daily checks are
+  never flapping: a threshold of 2 on a daily evaluation would mean two
+  days of silence before the first alert;
 - the first alert at the threshold: "failing"; worse than what was told
   (warning → error): "worse"; while failing, a "reminder" after
   `alertRepeatHours` (24) since the last alert, with the current status.
+  The daily checks have a tolerance of two hours on it: the daily round
+  never runs at the same second, and a round three seconds early would leave
+  the reminder to the next day.
   A failure that improves (error → warning) is not announced: it is still
   a failure;
 - → ok: "recovered", once, only if the administrators were told of the
   failure; a failure that never reached the threshold ends in silence.
-  Every counter resets;
+  Every counter resets. A check of the fast round must be ok for
+  `recoveryRounds` (4) rounds in a row, `errors.rate` for 24: a value that
+  swings around its threshold is one failure, not an alert and a recovery at
+  every swing. Until then the page shows "ok", and a check that fails again
+  goes on with the same failure. The fine rounds are counted below zero in
+  `consecutive_failures`, so no column was added;
 - → unknown: no alert, and the failure columns are kept: not seeing is
   not healing. When the check sees again it goes on from where it was;
 - with `alertsEnabled = 0` the machine still moves: re-enabling the
@@ -241,7 +249,9 @@ If the cron stops, nothing in the module runs any more: `cron.alive`
 evaluated by the cron itself could never fail. So the cron checks
 (`cron.alive`, `cron.daily`) are also evaluated **live**, at reading time,
 from the settings of the core, and every stored state carries its
-`last_run_at`: a state older than three intervals is shown as stale —
+`last_run_at`: a state older than three intervals is shown as stale (up to two
+days for `errors.rate` as long as the rounds go on: it was a daily check up to
+1.0.5, and an update must not look like an outage) —
 the first alarm is the blindness of the module itself.
 
 Three readers evaluate live:
@@ -254,6 +264,8 @@ Three readers evaluate live:
   is not fine: nothing else is evaluated without it, and one "ok" check must
   not hide that. The other checks may be "unknown" on a healthy instance (a
   queue driver that cannot be read) and do not change the answer.
+  The token may come in the header `X-System-Health-Token` instead of the
+  address, which the web servers log.
   Disabled by default; the administrator generates the token in the
   configuration, shown once and stored as a SHA-256 hash. The answer
   lists the id and the status of every check, without messages or
@@ -274,8 +286,8 @@ Two channels, on purpose:
   queue: the notifications of HumHub travel on the queue, and the alert
   "the queue is stuck" would be stuck with it. Recipients: the members of
   the administrators group;
-- **a notification of HumHub** (`notifications\HealthAlert`) to the same
-  users, for the bell and the history. It may arrive late when the queue
+- **a notification of HumHub** (`notifications\HealthAlert`) to the
+  administrators, for the bell and the history. It may arrive late when the queue
   is the problem — the mail already did the job. Its category
   (`HealthNotificationCategory`, visible to the administrators only) has
   the mail target off and fixed: the mail of the notification would
@@ -283,8 +295,26 @@ Two channels, on purpose:
   stuck.
 
 Recipients: the enabled members of the administrators group with a mail
-address; one mail per address, so that no recipient sees the others.
-Each channel isolates its own failure.
+address, and for the mail only the additional addresses of the settings
+(`alertExtraRecipients`, at most 10); one mail per address, so that no
+recipient sees the others. Each channel isolates its own failure. Without
+any recipient the alert is not sent, and recorded as such: `notified_at`
+stays as it was.
+
+A mail that could not be sent is kept in the setting `pendingMails` (which
+check, which recipients: ids of users, or the additional address) and tried
+again after the fast rounds: after 15 minutes, then at doubling intervals up
+to four hours, until the next reminder would be due. The mail says how the
+check is at that moment; one that is no longer true waits for the next alert
+of the check, which replaces it. The notification is not repeated: it was
+stored by HumHub.
+
+The mails are sent inside the cron, the daily ones under its mutex. PHP waits
+60 seconds for a server that does not answer: ten administrators would make
+ten minutes, and a false "the cron has not run". So a mail waits 15 seconds,
+and after 30 seconds lost in a round, or two failures in a row, the others are
+left to the retry, which starts from them. It also keeps the errors of a dead
+mail server, which the mailer writes in the log, from raising `errors.rate`.
 
 The content is one line of facts — which check, since when, the measured
 value against the threshold — and a link to the page. No drama: a good
@@ -320,7 +350,10 @@ core let a request through when any of them matches) — whoever sees Administra
 Information (where cron and queue already are) sees this page too:
 
 - the checks: status, message, since when, last run, stale marker;
-- the charts of the series over 24 hours, 7 and 30 days, drawn by the
+- a notice when the alerts are silenced or have no recipient;
+- the largest tables and folders of the uploads, with the change since about
+  30 days before (at least 7);
+- the charts of the series over 24 hours, 7, 30 and 90 days, drawn by the
   module in SVG as in community-insights;
 - the last alert of each check (`notified_at`): the alerts are the
   transitions of the state machine, so the state is their record — no
@@ -332,17 +365,18 @@ Information (where cron and queue already are) sees this page too:
 ## Settings
 
 Shown in the form: `sampleRetentionDays`, `alertsEnabled`,
+`alertExtraRecipients`,
 `queueDepthWarning`, `queueDepthError`, `errorsPerDayWarning`,
 `errorsPerDayError`, `statusEndpointEnabled`; the token is regenerated by
 a button and never displayed again (`statusTokenHash`).
 
-State, never shown: `lastSampleAt`, `lastPurgeAt`, `lastErrorLogId`,
+State, never shown: `lastSampleAt`, `lastPurgeAt`, `lastErrorLogId`, `pendingMails`,
 and nothing else: the queue needs no bookmark.
 
 The less common knobs are public properties of the module, set in the
 configuration file of HumHub: `sampleIntervalMinutes`,
 `cronSilentMinutes`, `queueSilentMinutes`, `stuckJobSeconds`, `alertRepeatHours`,
-`flapThreshold`, `uploadsScanSeconds`.
+`flapThreshold`, `recoveryRounds`, `uploadsScanSeconds`.
 
 ## What the module does not watch
 
@@ -394,4 +428,5 @@ else needs cleaning: the module never wrote anywhere else.
 
 The module records counts and sizes, never people: no user ids, no
 messages of the log, no content. The alerts go to the administrators
-only. The status endpoint exposes statuses, not details.
+and to the addresses added in the settings, nobody else. Those addresses are
+stored in the settings of the module and deleted with it. The status endpoint exposes statuses, not details.
