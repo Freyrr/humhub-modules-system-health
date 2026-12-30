@@ -34,6 +34,7 @@ complete install, and are recreated otherwise.
 | `unit/SamplerTest` | The measurements on the real database, the bookmark of the log, the time limit of the uploads scan, the scan turned off |
 | `unit/StateMachineTest` | When an alert is sent, repeated and closed, values that swing around the threshold |
 | `unit/StatusTest` | Live cron checks, stale states, unknown cron, token of the endpoint |
+| `unit/TranslationsTest` | Every language has every text of the code, with the same placeholders |
 | `functional/AdminCest` | The page, the settings, the access rights (also of a user with only *See admin information*), the link "Configure", the status endpoint |
 
 ## Before a release: the matrix

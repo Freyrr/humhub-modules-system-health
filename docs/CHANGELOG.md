@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.7 (December 30, 2026)
+
+- Brazilian Portuguese translation (`pt-BR`).
+
 ## 1.0.6 (December 26, 2026)
 
 Alerts:

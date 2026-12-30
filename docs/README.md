@@ -29,7 +29,7 @@ module measures them regularly, keeps the measurements and writes to you.
 - **No load on your users**: nothing runs in the pages of the community.
 - **Access**: the page needs the permission *See admin information*, its
   settings need *Manage modules* too.
-- English, Italian and German.
+- English, Italian, German and Brazilian Portuguese.
 
 ## Documentation
 
