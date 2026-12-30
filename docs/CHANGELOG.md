@@ -2,7 +2,8 @@
 
 ## 1.0.7 (December 30, 2026)
 
-- Brazilian Portuguese translation (`pt-BR`).
+- New translations: Brazilian Portuguese (`pt-BR`), Spanish (`es`), French
+  (`fr`), Portuguese (`pt`) and Simplified Chinese (`zh-CN`).
 
 ## 1.0.6 (December 26, 2026)
 

@@ -11,11 +11,11 @@ operational monitoring of the instance — cron, queue, errors, storage
 growth, version — with measurements over time and hysteresis-controlled
 alerts to the administrators. AGPL-3.0-or-later, HumHub >= 1.19.
 
-**Status: 1.0.0 submitted to the Marketplace, 1.0.1 answers its review, 1.0.2 fixes the notifications, 1.0.3 the suggestions of its review, 1.0.4 fixes what an own review found, 1.0.5 an observation of its review, 1.0.6 makes the alerts steadier and the page richer, 1.0.7 adds Brazilian Portuguese.** Schema, events, measurements
+**Status: 1.0.0 submitted to the Marketplace, 1.0.1 answers its review, 1.0.2 fixes the notifications, 1.0.3 the suggestions of its review, 1.0.4 fixes what an own review found, 1.0.5 an observation of its review, 1.0.6 makes the alerts steadier and the page richer, 1.0.7 adds five languages.** Schema, events, measurements
 (`Sampler`), rounds (`Rounds`), checks and the alert state machine
 (`Checks`), delivery (`Alerts`, `notifications/`), live reading
 (`Status`, `StatusToken`, `Series`), administration page, status
-endpoint, console, translations (it, de, pt-BR). Codeception suites green on
+endpoint, console, translations (it, de, es, fr, pt, pt-BR, zh-CN). Codeception suites green on
 MariaDB 11 and MySQL 8.4 (`tests/`, runner `tests/bin/run-humhub-tests.sh`,
 `DB_ENGINE=mysql` for MySQL 8.4).
 
